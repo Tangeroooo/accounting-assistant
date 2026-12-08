@@ -1,4 +1,5 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
+import { appLocalDataDir, join } from "@tauri-apps/api/path";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import type { Attachment, ProjectData } from "../types";
 import {
@@ -21,6 +22,11 @@ import { BARUN_EXTENSION, createBarunPackage, parseBarunPackage } from "./projec
 export { auditBrowserProjectAssets, BROWSER_WORKSPACE, clearBrowserRecoveryProject, loadBrowserRecoveryProject, saveBrowserRecoveryProject };
 
 export const isTauri = () => "__TAURI_INTERNALS__" in window;
+
+// Attachment writers create directories on demand, including before the first .barun save.
+export async function draftWorkspace(projectId: string) {
+  return join(await appLocalDataDir(), "drafts", projectId);
+}
 
 const ATTACHMENT_EXTENSIONS = ["png", "jpg", "jpeg", "webp", "heic", "heif", "heics", "heifs", "pdf"];
 const BROWSER_ATTACHMENT_ACCEPT = [

@@ -4,6 +4,7 @@ import { check, type Update } from "@tauri-apps/plugin-updater";
 import { AlertCircle, BadgeCheck, Download, LoaderCircle, RefreshCw, Rocket, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import DialogSurface from "./DialogSurface";
 import { isTauri } from "../lib/desktop";
 
 type UpdateStage = "idle" | "checking" | "available" | "current" | "downloading" | "restarting" | "error";
@@ -125,8 +126,8 @@ export default function AppUpdater({ beforeInstall }: AppUpdaterProps) {
       </button>
 
       {opened && (
-        <div className="update-modal-backdrop no-print" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && close()}>
-          <section className="update-modal" role="dialog" aria-modal="true" aria-labelledby="update-modal-title">
+        <DialogSurface className="update-modal-backdrop no-print" label="앱 업데이트" onClose={close}>
+          <section className="update-modal" aria-labelledby="update-modal-title">
             <button className="icon-button update-modal-close" onClick={close} disabled={stage === "downloading" || stage === "restarting"} aria-label="업데이트 창 닫기"><X size={18} /></button>
 
             <div className={`update-hero-icon ${stage}`}>
@@ -179,7 +180,7 @@ export default function AppUpdater({ beforeInstall }: AppUpdaterProps) {
             </div>
             <small className="update-security-note">업데이트 파일은 앱에 내장된 공개키로 서명을 확인한 뒤에만 설치됩니다.</small>
           </section>
-        </div>
+        </DialogSurface>
       )}
     </>
   );
