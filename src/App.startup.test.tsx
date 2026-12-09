@@ -76,9 +76,56 @@ it("팀 이름과 지출이 없는 수입 전용 장부도 복구하고 새 장�
   }
 });
 
+it("다섯 화면 모두 영문 라벨과 한글 제목만 있는 공통 머리글을 표시한다", async () => {
+  render(<App />);
+  const nav = within(await screen.findByRole("navigation"));
+  for (const [menu, label] of [
+    ["진행 현황", "ACCOUNTING WORKSPACE"], ["1. 회계 입력·검토", "ACCOUNTING & REVIEW"],
+    ["2. 영수증철 편집", "RECEIPT BOOK EDITOR"], ["3. 정산 확인", "INTERNAL SETTLEMENT"],
+    ["프로젝트 설정", "PROJECT SETTINGS"],
+  ]) {
+    fireEvent.click(nav.getByRole("button", { name: menu, exact: false }));
+    const heading = screen.getByRole("heading", { level: 1 });
+    const header = heading.closest("header")!;
+    expect(within(header).getByText(label)).toBeTruthy();
+    expect(header.querySelector("p")).toBeNull();
+  }
+});
+
 it("설치형 첫 장부도 파일 선택 없이 첨부용 폴더를 준비한다", async () => {
   vi.mocked(desktop.isTauri).mockReturnValue(true);
   render(<App />);
   await waitFor(() => expect(JSON.parse(localStorage.getItem("accounting-assistant-project")!).projectDirectory).toMatch(/^\/drafts\//));
   expect(screen.getByRole("button", { name: "지출 등록" })).toBeTruthy();
+});
+
+it("수입과 검토를 독립적으로 접어도 지출표와 공통 환율, 검산 결과가 남는다", async () => {
+  const project = createEmptyProject();
+  project.meta.accountingRegion = "overseas";
+  project.duesPerPerson = 300;
+  project.meta.headcount = 1;
+  project.expenses.push({
+    id: "train", category: "transport", createdOrder: 1, date: "2026-12-09", content: "기차표",
+    amount: 10, currency: "JPY", note: "", itemDetails: "", isFuel: false,
+    receiptMode: "offline-original", originalConfirmed: false, attachments: [],
+    paymentSource: "team", settlementStatus: "not-applicable", settlementTargetAmount: 0, settledAmount: 0,
+  });
+  vi.mocked(desktop.loadBrowserRecoveryProject).mockResolvedValueOnce(project);
+  render(<App />);
+  const ledger = within(await screen.findByRole("table"));
+  const toggle = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+  toggle("수입 관리 펼치기");
+  toggle("자동 검토 펼치기");
+  expect(screen.getByRole("region", { name: "수입 관리" })).toBeTruthy();
+  toggle("수입 관리 접기");
+  expect(screen.queryByRole("region", { name: "수입 관리" })).toBeNull();
+  expect(screen.getByRole("region", { name: "자동 검토" })).toBeTruthy();
+  toggle("자동 검토 접기");
+  expect(screen.queryByRole("region", { name: "자동 검토" })).toBeNull();
+  const rates = within(screen.getByRole("region", { name: "공통 환율" }));
+  const [input] = rates.getAllByRole("textbox");
+  expect(rates.getAllByRole("textbox")).toHaveLength(1);
+  fireEvent.change(input, { target: { value: "30" } });
+  expect(ledger.getByText("= 300원")).toBeTruthy();
+  expect(screen.getByText("실시간 검산 차액").parentElement?.textContent).toContain("0원");
 });
