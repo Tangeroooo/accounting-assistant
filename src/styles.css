@@ -310,14 +310,20 @@ body:has(.dialog-surface[open]) { overflow: hidden; }
   }
   .receipt-flow-sheet::before { left:0; }
   .receipt-flow-sheet::after { right:0; }
+  .receipt-flow-canvas {
+    --placement-surface:#e8eaed;
+    background:var(--placement-surface);
+    /* Keep flush-top/bottom receipts distinct from the white page without moving them. */
+    box-shadow:0 -1.5mm var(--placement-surface), 0 1.5mm var(--placement-surface);
+  }
   .receipt-flow-sheet .receipt-placement-guide {
-    z-index:0; border-radius:0; border-color:#92a4b8; box-shadow:none;
+    z-index:0; border:0; box-shadow:none;
   }
   .receipt-placement-guide > span { top:auto; bottom:calc(100% + 2px); }
-  .receipt-flow-item { border-radius:0; }
-  .receipt-flow-item:not(.selected) {
-    border-color:#53667b; box-shadow:0 0 0 1px #53667b;
+  .receipt-flow-canvas .receipt-flow-item {
+    border:0; border-radius:0; box-shadow:none; background:white;
   }
+  .receipt-flow-item .picture-selection.resizing { inset:0; border:0; }
   .receipt-flow-item.selected .receipt-tile-body { border-radius:0; }
   .offline-holder-dimensions {
     position:absolute; z-index:4; left:2mm; top:1.5mm; max-width:calc(100% - 4mm);
@@ -337,6 +343,9 @@ body:has(.dialog-surface[open]) { overflow: hidden; }
   .receipt-output-floating-bar { position:static; width:100%; box-shadow:none; }
   .receipt-floating-toolbar-anchor { position:relative; top:auto; flex:none; }
   .receipt-floating-toolbar-anchor .receipt-editor-controls { flex-wrap:wrap; max-width:100%; max-height:38dvh; overflow:auto; }
+}
+@media print {
+  .receipt-flow-canvas .receipt-flow-item { border:0; box-shadow:none; }
 }
 @media screen and (max-width:760px) {
   .summary-toggle { flex-basis:100%; padding-inline:10px; }
