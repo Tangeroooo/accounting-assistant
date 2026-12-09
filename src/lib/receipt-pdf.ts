@@ -9,6 +9,7 @@ import { attachmentAbsolutePath, readAttachmentBytes } from "./desktop";
 import {
   buildReceiptBookItems,
   DEFAULT_IMAGE_LAYOUT,
+  OFFLINE_INSET_GUIDE_COLOR,
   exportedOfflinePlaceholderLabel,
   layoutReceiptBookItems,
   normalizeReceiptBookSideMarginMm,
@@ -141,7 +142,7 @@ function drawOfflinePlaceholder(
   context.save();
   const inset = mm(10);
   if (bounds.width > inset * 2 && bounds.height > inset * 2) {
-    context.strokeStyle = "#c4c9d1";
+    context.strokeStyle = OFFLINE_INSET_GUIDE_COLOR;
     context.lineWidth = Math.max(1, mm(0.25));
     context.setLineDash([mm(5), mm(3)]);
     context.strokeRect(

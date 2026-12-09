@@ -8,6 +8,7 @@ export const MAX_RECEIPT_BOOK_SIDE_MARGIN_MM = 40;
 export const RECEIPT_FLOW_WIDTH_MM = RECEIPT_PAGE_WIDTH_MM - DEFAULT_RECEIPT_BOOK_SIDE_MARGIN_MM * 2;
 export const RECEIPT_FLOW_HEIGHT_MM = 262;
 export const RECEIPT_FLOW_GAP_MM = 4;
+export const OFFLINE_INSET_GUIDE_COLOR = "#dfe2e6";
 export const DEFAULT_IMAGE_LAYOUT = {
   widthMm: 72,
   heightMm: undefined as number | undefined,
