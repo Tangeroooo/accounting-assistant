@@ -848,8 +848,8 @@ function ReceiptBookView({ project, updateProject, onEditExpense, exportFormat, 
   const selectedOfflineHolders = selectedItem?.evidenceId
     ? project.categoryEvidence.find((evidence) => evidence.id === selectedItem.evidenceId)?.offlineHolders ?? []
     : selectedItem ? offlineHoldersForExpense(selectedItem.expense) : [];
-  const selectedOfflineHolderDimensions = selectedItem?.offlineHolder
-    ? offlineHolderDimensionsLabel(selectedItem.offlineHolder)
+  const selectedOfflineHolderDimensions = selectedItem?.offlineHolder && selectedPlacement
+    ? offlineHolderDimensionsLabel(selectedPlacement)
     : "";
   const selectedOfflineItemName = selectedItem?.evidenceId ? "증빙" : "영수증";
   const updateAttachmentLayout = (attachmentId: string, updater: (layout: NonNullable<Attachment["layout"]>) => NonNullable<Attachment["layout"]>) => updateProject((current) => {
@@ -1111,7 +1111,7 @@ function ReceiptBookView({ project, updateProject, onEditExpense, exportFormat, 
         <button className="work-option mobile-tools-toggle" aria-expanded={toolsOpen} aria-controls="receipt-output-tools" onClick={() => setToolsOpen(!toolsOpen)}><SlidersHorizontal size={15} /> 용지 도구</button>
       </div>
     } />
-    {project.expenses.length > 0 && helpOpen && <div id="receipt-placement-help" className="receipt-toolbar receipt-help-content no-print"><div><span className="legend online" /><strong>선택</strong><span>흰색 핸들로 그림·홀더 크기 조절</span></div><div><Crop size={14} /><strong>자르기</strong><span>검은 핸들로 영역 조절 · 그림 드래그로 위치 이동</span></div><div><strong>세로 우선 자동 배치</strong><span>위→아래로 채운 뒤 다음 열로 이동 · 크기 변경 즉시 재배치</span></div><div className="manual-reminder"><AlertCircle size={16} /> 지출 정보와 번호는 내보낸 파일에 넣지 않고 인쇄 후 직접 기입</div></div>}
+    {project.expenses.length > 0 && helpOpen && <div id="receipt-placement-help" className="receipt-toolbar receipt-help-content no-print"><div><strong>편집 표시</strong><span>사선은 좌우 여백, 진한 실선은 영수증의 실제 크기입니다. 실물 칸의 안쪽 점선은 가장자리에서 1cm 떨어진 부착 안내선입니다.</span></div><div><span className="legend online" /><strong>선택</strong><span>흰색 핸들로 그림·홀더 크기 조절</span></div><div><Crop size={14} /><strong>자르기</strong><span>검은 핸들로 영역 조절 · 그림 드래그로 위치 이동</span></div><div><strong>세로 우선 자동 배치</strong><span>위→아래로 채운 뒤 다음 열로 이동 · 크기 변경 즉시 재배치</span></div><div className="manual-reminder"><AlertCircle size={16} /> 지출 정보와 번호는 내보낸 파일에 넣지 않고 인쇄 후 직접 기입</div></div>}
     {selectedItem && <div className="receipt-floating-toolbar-anchor no-print"><div className={`panel receipt-editor-controls active ${selectedItem.offlineHolder ? "holder-controls" : ""}`}>
       <div className="editor-selection">{selectedItem.offlineHolder ? <ReceiptText size={22} /> : <FileImage size={22} />}<div>
         <strong>{selectedItem.attachment?.originalName ?? `오프라인 실물 부착 공간 · ${selectedOfflineHolderDimensions}`}</strong>
@@ -1140,7 +1140,7 @@ function ReceiptBookView({ project, updateProject, onEditExpense, exportFormat, 
         && <div className="receipt-page-zoom-frame" style={receiptPageFrameStyle}><div className="receipt-page-zoom-content" style={receiptPageContentStyle}><div className="receipt-sheet shared-evidence"><ReceiptHeader project={project} /><div className={`attachment-placeholder no-print ${fuelPasteArmed ? "paste-waiting" : ""} ${fuelEvidenceBusy ? "processing" : ""}`} aria-busy={fuelEvidenceBusy}>{fuelEvidenceBusy ? <LoaderCircle className="spin" size={35} /> : <Fuel size={35} />}<strong>{fuelEvidenceBusy ? "증빙 이미지를 변환하고 있습니다" : "주유비 산정 증빙을 추가하세요"}</strong><span>{fuelEvidenceBusy ? "HEIF·PDF 파일은 편집 가능한 이미지로 바꾸는 데 잠시 시간이 걸릴 수 있습니다." : "첫 주유비 지출 바로 앞에 배치되는 공통 자료입니다. 온라인 파일이나 인쇄 후 붙일 오프라인 칸을 여러 개 추가할 수 있습니다."}</span><div className="attachment-placeholder-actions"><button className="button secondary" onClick={addFuelEvidence} disabled={!project.projectDirectory || fuelEvidenceBusy}>{fuelEvidenceBusy ? <LoaderCircle className="spin" size={17} /> : <FileImage size={17} />} {fuelEvidenceBusy ? "변환 중" : "온라인 파일 선택"}</button><button className={`button secondary clipboard-arm-button ${fuelPasteArmed ? "active" : ""}`} aria-pressed={fuelPasteArmed} onClick={() => { const next = !fuelPasteArmed; setFuelPasteArmed(next); setFuelPasteStatus(next ? "이제 ⌘V / Ctrl+V를 눌러 이미지를 붙여넣으세요." : "붙여넣기 대기를 취소했습니다."); }} disabled={!project.projectDirectory || fuelEvidenceBusy}><ClipboardPaste size={17} /> {fuelPasteArmed ? "붙여넣기 대기 중" : "클립보드 붙여넣기"}</button><button className="button secondary" onClick={addFuelOfflineHolder} disabled={fuelEvidenceBusy}><ReceiptText size={17} /> 오프라인 부착칸</button></div>{fuelPasteStatus && <small className={fuelPasteArmed || fuelEvidenceBusy ? "paste-status active" : "paste-status"} role="status" aria-live="polite">{fuelPasteStatus}</small>}{!project.projectDirectory && <small>온라인 파일은 프로젝트를 먼저 저장해야 첨부할 수 있습니다.</small>}</div></div></div></div>}
       {receiptPages.map((placements, pageIndex) => <div className="receipt-page-zoom-frame" style={receiptPageFrameStyle} key={`receipt-page-${pageIndex}`}><div className="receipt-page-zoom-content" style={receiptPageContentStyle}><article className="receipt-sheet receipt-flow-sheet" style={{ "--receipt-side-margin": `${receiptBookSideMarginMm}mm` } as React.CSSProperties}>
         <ReceiptHeader project={project} />
-        <div className="receipt-flow-canvas"><div className="receipt-placement-guide no-print" aria-hidden="true"><span><strong>영수증 배치 영역</strong><small>{receiptFlowWidthMm} × 262mm · A4 좌우 각 {receiptBookSideMarginMm}mm 여백 제외</small></span></div>{placements.map((placement) => <ReceiptTile key={placement.item.id} project={project} placement={placement} selected={placement.item.attachment?.id === selectedAttachmentId || placement.item.offlineHolder?.id === selectedOfflineHolderId} cropMode={placement.item.attachment?.id === croppingAttachmentId} onSelectAttachment={selectAttachment} onSelectOfflineHolder={selectOfflineHolder} onAspectRatio={registerAspectRatio} onPointerDown={startDrag} onPointerMove={moveDrag} onResizeStart={startResize} onResizeMove={moveResize} onPointerUp={finishPointerEdit} />)}</div>
+        <div className="receipt-flow-canvas"><div className="receipt-placement-guide no-print" aria-hidden="true"><span title="사선은 용지 여백, 진한 실선은 영수증의 실제 크기입니다."><strong>영수증 배치 영역</strong><small>{receiptFlowWidthMm} × 262mm · A4 좌우 각 {receiptBookSideMarginMm}mm 여백 제외</small></span></div>{placements.map((placement) => <ReceiptTile key={placement.item.id} project={project} placement={placement} selected={placement.item.attachment?.id === selectedAttachmentId || placement.item.offlineHolder?.id === selectedOfflineHolderId} cropMode={placement.item.attachment?.id === croppingAttachmentId} onSelectAttachment={selectAttachment} onSelectOfflineHolder={selectOfflineHolder} onAspectRatio={registerAspectRatio} onPointerDown={startDrag} onPointerMove={moveDrag} onResizeStart={startResize} onResizeMove={moveResize} onPointerUp={finishPointerEdit} />)}</div>
         <div className="receipt-page-count no-print">{pageIndex + 1} / {receiptPages.length}</div>
       </article></div></div>)}
       </div>
@@ -1226,13 +1226,12 @@ function ReceiptTile({ project, placement, selected, cropMode, onSelectAttachmen
     "--watermark-pad-x": `${Math.max(1, Math.min(4, placement.widthMm / 22))}mm`,
     "--watermark-pad-y": `${Math.max(0.6, Math.min(2.2, placement.heightMm / 28))}mm`,
   } as React.CSSProperties;
-  const holderDimensionsLabel = offlineHolder ? offlineHolderDimensionsLabel(offlineHolder) : "";
+  const holderDimensionsLabel = offlineHolder ? offlineHolderDimensionsLabel(placement) : "";
   const offlineGuideItemName = evidenceId ? "증빙" : "영수증";
   const compactOfflineGuide = Boolean(offlineHolder && (placement.widthMm < 60 || placement.heightMm < 45));
   const holderGuideFontSize = Math.max(5.5, Math.min(11, placement.widthMm / 6, placement.heightMm / 4.5));
   const holderDimensionsStyle = offlineHolder ? {
     fontSize: `${Math.min(14, watermarkFontSizePx(holderDimensionsLabel, placement.widthMm, placement.heightMm))}px`,
-    bottom: compactOfflineGuide ? undefined : `calc(10mm + ${holderGuideFontSize * 4.5}px)`,
   } as React.CSSProperties : undefined;
   const holderGuideStyle = offlineHolder ? {
     "--offline-guide-size": `${holderGuideFontSize}px`,
@@ -1250,7 +1249,7 @@ function ReceiptTile({ project, placement, selected, cropMode, onSelectAttachmen
     <div className="receipt-tile-body" onPointerDown={(event) => attachment && onPointerDown(event, attachment.id)} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp} onClick={() => attachment ? onSelectAttachment(attachment.id) : offlineHolder && onSelectOfflineHolder(offlineHolder.id)}>
       {(attachment || offlineHolder) && <div className="receipt-screen-tag no-print" style={watermarkStyle}><strong>{watermarkLabel}</strong><small>이 라벨은 내보낸 PDF·Word에는 포함되지 않습니다</small></div>}
       {offlineHolder && offlineInsetGuideWidthMm > 0 && offlineInsetGuideHeightMm > 0 && <svg className="offline-inset-guide" aria-hidden="true" style={{ left: "10mm", top: "10mm", width: `${offlineInsetGuideWidthMm}mm`, height: `${offlineInsetGuideHeightMm}mm` }} viewBox={`0 0 ${offlineInsetGuideWidthMm} ${offlineInsetGuideHeightMm}`} preserveAspectRatio="none"><rect x="0.3" y="0.3" width={Math.max(0, offlineInsetGuideWidthMm - 0.6)} height={Math.max(0, offlineInsetGuideHeightMm - 0.6)} /></svg>}
-      {offlineHolder && <span className={`offline-holder-dimensions no-print ${compactOfflineGuide ? "compact" : ""}`} style={holderDimensionsStyle}>{holderDimensionsLabel}</span>}
+      {offlineHolder && <span className="offline-holder-dimensions no-print" style={holderDimensionsStyle}>{holderDimensionsLabel}</span>}
       {offlineHolder && <div className={`offline-holder-guide no-print ${compactOfflineGuide ? "compact" : ""}`} style={holderGuideStyle}>
         <AlertCircle size={compactOfflineGuide ? 12 : 16} />
         <span>

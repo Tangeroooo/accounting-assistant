@@ -163,7 +163,7 @@ export function offlinePlaceholderLabel(item: ReceiptBookItem) {
 const formatCentimeters = (millimeters: number) =>
   (millimeters / 10).toFixed(1).replace(/\.0$/, "");
 
-export function offlineHolderDimensionsLabel(holder: OfflineReceiptHolder) {
+export function offlineHolderDimensionsLabel(holder: Pick<OfflineReceiptHolder, "widthMm" | "heightMm">) {
   return `가로 ${formatCentimeters(holder.widthMm)}cm × 세로 ${formatCentimeters(holder.heightMm)}cm`;
 }
 
