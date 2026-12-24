@@ -264,6 +264,34 @@ describe("공식 템플릿 비파괴 내보내기", () => {
     expect(workbook).toContain(`'국내-금전출납부'!$A$1:$F$${expectedFooterEnd}`);
   });
 
+  it.each(["domestic", "overseas"] as const)(
+    "금전출납부 A:F를 한 페이지 폭에 맞춰 인쇄하고 길어지면 세로로만 나눈다 (%s)",
+    async (accountingRegion) => {
+      const originalBytes = await readFile(templatePath);
+      vi.stubGlobal("fetch", async () => new Response(originalBytes));
+
+      const project = createEmptyProject();
+      project.meta.accountingRegion = accountingRegion;
+      project.expenses = [makeExpense(1)];
+
+      const outputZip = await JSZip.loadAsync(await createAccountingWorkbook(project));
+      const ledger = new DOMParser().parseFromString(
+        await outputZip.file("xl/worksheets/sheet3.xml")!.async("string"),
+        "application/xml",
+      );
+      const pageSetup = ledger.querySelector("pageSetup");
+
+      expect(ledger.querySelector("sheetPr")?.lastElementChild?.localName).toBe("pageSetUpPr");
+      expect(ledger.querySelector("sheetPr > pageSetUpPr")?.getAttribute("fitToPage")).toBe("1");
+      expect(pageSetup?.getAttribute("fitToWidth")).toBe("1");
+      expect(pageSetup?.getAttribute("fitToHeight")).toBe("0");
+      expect(pageSetup?.hasAttribute("scale")).toBe(false);
+      expect(pageSetup?.getAttribute("paperSize")).toBe("9");
+      expect(pageSetup?.getAttribute("orientation")).toBe("portrait");
+      expect(ledger.querySelector("colBreaks")).toBeNull();
+    },
+  );
+
   it("해외 회계 제목·시트명과 루피·엔의 소수 원화 환산액을 출력한다", async () => {
     const originalBytes = await readFile(templatePath);
     const beforeHash = createHash("sha256").update(originalBytes).digest("hex");

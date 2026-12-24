@@ -579,6 +579,27 @@ function replaceLedger(document: XmlDocument, project: ProjectData) {
   return { grandTotalRow, printMaxRow };
 }
 
+/**
+ * 공식 템플릿의 금전출납부는 고정 배율(97%)이라 A:F가 A4 세로 폭을 넘어 E:F가 다음 장으로 잘린다.
+ * 폭은 항상 한 페이지에 맞추고, 지출이 많아 길어지면 세로로만 페이지를 나눈다(fitToHeight=0).
+ */
+function fitLedgerColumnsToOnePage(document: XmlDocument) {
+  const sheetProperties = document.querySelector("sheetPr");
+  const pageSetup = document.querySelector("pageSetup");
+  if (!sheetProperties || !pageSetup) throw new Error("금전출납부 인쇄 설정이 예상과 다릅니다.");
+
+  let pageSetupProperties = sheetProperties.querySelector(":scope > pageSetUpPr");
+  if (!pageSetupProperties) {
+    // 스키마상 pageSetUpPr은 sheetPr의 마지막 자식이어야 한다.
+    pageSetupProperties = document.createElementNS(NS, "pageSetUpPr");
+    sheetProperties.appendChild(pageSetupProperties);
+  }
+  pageSetupProperties.setAttribute("fitToPage", "1");
+  pageSetup.removeAttribute("scale");
+  pageSetup.setAttribute("fitToWidth", "1");
+  pageSetup.setAttribute("fitToHeight", "0");
+}
+
 function updatePrintArea(document: XmlDocument, maxRow: number, ledgerSheetName: string) {
   const names = all<Element>(document, "definedName");
   const ledgerArea = names.find(
@@ -673,6 +694,7 @@ export async function createAccountingWorkbook(projectInput: ProjectData) {
 
   const ledgerDocument = parseXml(await sheetFile.async("string"));
   const { printMaxRow } = replaceLedger(ledgerDocument, project);
+  fitLedgerColumnsToOnePage(ledgerDocument);
 
   const reportFile = zip.file("xl/worksheets/sheet2.xml");
   const summaryFile = zip.file("xl/worksheets/sheet1.xml");
