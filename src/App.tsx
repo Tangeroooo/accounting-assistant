@@ -1,18 +1,15 @@
 import {
   AlertCircle,
-  Archive,
   ArrowRight,
   BadgeCheck,
-  BookOpen,
   Check,
   ChevronDown,
+  ChevronRight,
   ChevronUp,
-  CircleDollarSign,
   ClipboardPaste,
   Crop,
   Download,
   Eye,
-  FileArchive,
   FileImage,
   FileSpreadsheet,
   FolderOpen,
@@ -105,6 +102,7 @@ import { createReceiptBookDocx } from "./lib/receipt-docx";
 import { createReceiptBookPdf, renderReceiptBookPageCanvases } from "./lib/receipt-pdf";
 import { attachmentNeedsImageNormalization, attachmentNeedsImagePreparation, normalizeAttachmentToImages, normalizeProjectAttachmentsToImages } from "./lib/pdf-to-images";
 import AppUpdater from "./components/AppUpdater";
+import ThemeToggle from "./components/ThemeToggle";
 import MoneyInput from "./components/MoneyInput";
 import DialogSurface from "./components/DialogSurface";
 
@@ -122,12 +120,12 @@ function nextReceiptEditorZoom(current: number, delta: number) {
   );
 }
 
-const navItems: { id: ViewId; label: string; icon: typeof LayoutDashboard }[] = [
-  { id: "overview", label: "진행 현황", icon: LayoutDashboard },
-  { id: "accounting", label: "1. 회계 입력·검토", icon: WalletCards },
-  { id: "receipts", label: "2. 영수증철 편집", icon: ReceiptText },
-  { id: "settlements", label: "3. 정산 확인", icon: Users },
-  { id: "settings", label: "프로젝트 설정", icon: Settings },
+const navItems: { id: ViewId; label: string; title: string; mark: typeof LayoutDashboard | number }[] = [
+  { id: "overview", label: "진행 현황", title: "진행 현황", mark: LayoutDashboard },
+  { id: "accounting", label: "회계 입력·검토", title: "회계 입력·검토", mark: 1 },
+  { id: "receipts", label: "영수증철 편집", title: "영수증철 편집", mark: 2 },
+  { id: "settlements", label: "정산 확인", title: "정산 확인", mark: 3 },
+  { id: "settings", label: "프로젝트 설정", title: "프로젝트 설정", mark: Settings },
 ];
 
 const money = formatKrw;
@@ -213,6 +211,7 @@ function App() {
   const [toast, setToast] = useState<string | null>(null);
   const [outputBusy, setOutputBusy] = useState<"excel" | ReceiptExportFormat | null>(null);
   const [receiptExportFormat, setReceiptExportFormat] = useState<ReceiptExportFormat>("pdf");
+  const [filesOpen, setFilesOpen] = useState(false);
   const replaceProject = (next: ProjectData) => {
     projectRef.current = next;
     setProject(next);
@@ -534,51 +533,57 @@ function App() {
     } finally { setOutputBusy(null); }
   };
 
-  if (!browserReady) return <div className="web-loading"><LoaderCircle className="spin" size={28} /><strong>브라우저에 저장된 프로젝트를 확인하고 있습니다</strong><span>입력 내용과 첨부 이미지는 이 기기 안에서만 불러옵니다.</span></div>;
+  if (!browserReady) return <div className="web-loading"><LoaderCircle className="spin" size={28} /><strong>불러오는 중</strong></div>;
 
 
   return (
-    <div className={`app-shell${view === "receipts" ? " receipt-workspace" : ""}`} aria-busy={projectOpenBusy} inert={projectOpenBusy}>
+    <div className={`app-shell${view === "receipts" ? " receipt-workspace" : ""}${filesOpen ? " files-open" : ""}`} aria-busy={projectOpenBusy} inert={projectOpenBusy}>
       <aside className="sidebar no-print">
         <div className="brand">
-          <div className="brand-mark"><BookOpen size={21} /></div>
-          <div><strong>아웃리치 회계</strong><span>보고서·영수증철 도우미</span></div>
+          <img className="brand-mark" src={`${import.meta.env.BASE_URL}icons/icon-192.png`} alt="" width={28} height={28} />
+          <strong>아웃리치 회계</strong>
         </div>
-        <button className="project-switcher" aria-label={`${project.meta.teamName || "새 회계 프로젝트"} 설정`} title="프로젝트 설정" onClick={() => setView("settings")}>
-          <div className="project-avatar">{project.meta.teamName.slice(0, 1) || "팀"}</div>
-          <div><strong>{project.meta.teamName || "새 회계 프로젝트"}</strong><span>{project.meta.community || "프로젝트 설정"}</span></div>
-          <ChevronDown size={16} />
-        </button>
+        <div className="project-status">
+          <button className="project-switcher" aria-label={`${project.meta.teamName || "새 회계 프로젝트"} 설정`} title="프로젝트 설정" onClick={() => setView("settings")}>
+            <span><strong>{project.meta.teamName || "새 회계 프로젝트"}</strong><small>{project.meta.community || "프로젝트 설정"}</small></span>
+            <ChevronRight size={16} />
+          </button>
+          <BalanceSummary project={project} />
+        </div>
         <nav>
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            return (
-              <button key={item.id} className={view === item.id ? "active" : ""} title={item.label} aria-current={view === item.id ? "page" : undefined} onClick={() => setView(item.id)}>
-                <Icon size={19} /><span>{item.label}</span>
-                {item.id === "accounting" && issues.length > 0 && <em>{issues.length}</em>}
-              </button>
-            );
-          })}
+          {navItems.map(({ id, label, mark: Mark }) => (
+            <button key={id} className={view === id ? "active" : ""} title={typeof Mark === "number" ? `${Mark}. ${label}` : label} aria-current={view === id ? "page" : undefined} onClick={() => setView(id)}>
+              {typeof Mark === "number" ? <span><i>{Mark}.</i> {label}</span> : <><Mark size={16} /><span>{label}</span></>}
+              {id === "accounting" && issues.length > 0 && <em title={`확인할 항목 ${issues.length}건`}>{issues.length}</em>}
+            </button>
+          ))}
         </nav>
+        <div id="deliverables" className="deliverables" role="group" aria-label="제출 파일">
+          <span className="group-label">제출 파일</span>
+          <button className="button" onClick={handleExcelExport} disabled={outputBusy !== null} title={issues.some((issue) => issue.severity === "error") ? "검토 중인 상태도 중간 확인용 회계보고서 Excel 파일로 저장할 수 있습니다." : undefined}><FileSpreadsheet size={16} /> {outputBusy === "excel" ? "회계보고서 생성 중" : "회계보고서 저장"}</button>
+          <ReceiptExportControl format={receiptExportFormat} onFormatChange={setReceiptExportFormat} onExport={handleReceiptExport} busy={outputBusy} disabled={outputBusy !== null || project.expenses.length === 0} />
+        </div>
       </aside>
 
       <main className="main-area">
         <header className="topbar no-print">
-          <div className="breadcrumb"><strong>{project.meta.teamName || "새 회계 프로젝트"}</strong></div>
-          <div className="top-actions">
+          <h1>{navItems.find((item) => item.id === view)!.title}</h1>
+          <button className="button files-toggle" aria-expanded={filesOpen} aria-controls="project-files deliverables" onClick={() => setFilesOpen(!filesOpen)}>저장·제출 <ChevronDown size={16} /></button>
+          <div id="project-files" className="top-actions">
             {!isTauri() && <span className={`web-local-badge ${saveState === "error" ? "error" : ""}`}>
               {saveState === "error" ? <AlertCircle size={14} /> : saveState === "saving" ? <LoaderCircle className="spin" size={14} /> : <Check size={14} />}
-              {saveState === "error" ? "자동 복구 확인 필요" : saveState === "saving" ? "이 기기에 저장 중" : "웹앱 · 이 기기에 자동 복구"}
+              {saveState === "error" ? "자동 저장 확인 필요" : saveState === "saving" ? "저장 중" : "이 기기에 저장됨"}
             </span>}
             <button className="button ghost" onClick={handleNew} disabled={projectOpenBusy}><Plus size={17} /> 새 프로젝트</button>
-            <button className="button ghost" onClick={handleOpen} disabled={projectOpenBusy}>
+            <button className="button ghost" aria-label={projectOpenBusy ? undefined : ".barun 열기"} title=".barun 파일 열기" onClick={handleOpen} disabled={projectOpenBusy}>
               {projectOpenBusy ? <LoaderCircle className="spin" size={17} /> : <FolderOpen size={17} />}
-              {projectOpenBusy ? "프로젝트 여는 중" : ".barun 열기"}
+              {projectOpenBusy ? "여는 중" : "열기"}
             </button>
-            <button className="button primary" onClick={handleSave} disabled={saveState === "saving" || projectOpenBusy}>
+            <button className="button backup" aria-label={isTauri() ? undefined : ".barun 백업 저장"} title={isTauri() ? undefined : ".barun 파일로 백업 저장"} onClick={handleSave} disabled={saveState === "saving" || projectOpenBusy}>
               {saveState === "saving" ? <LoaderCircle className="spin" size={17} /> : saveState === "saved" ? <Check size={17} /> : <Save size={17} />}
-              {!isTauri() ? ".barun 백업 저장" : !projectFilePath ? "프로젝트 저장" : saveState === "saving" ? "자동 저장 중" : saveState === "saved" ? "자동 저장됨" : saveState === "error" ? "저장 다시 시도" : "지금 저장"}
+              {!isTauri() ? "백업 저장" : !projectFilePath ? "프로젝트 저장" : saveState === "saving" ? "자동 저장 중" : saveState === "saved" ? "자동 저장됨" : saveState === "error" ? "저장 다시 시도" : "지금 저장"}
             </button>
+            <ThemeToggle />
             {isTauri() && <AppUpdater beforeInstall={async () => {
               setSaveState("saving");
               let savedProject = project;
@@ -603,14 +608,11 @@ function App() {
               persistedSnapshotRef.current = serialized;
               setSaveState("saved");
             }} />}
-            <span className="top-action-divider" />
-            <button className="button output-button excel" onClick={handleExcelExport} disabled={outputBusy !== null} title={issues.some((issue) => issue.severity === "error") ? "검토 중인 상태도 중간 확인용 회계보고서 Excel 파일로 저장할 수 있습니다." : undefined}><FileSpreadsheet size={17} /> {outputBusy === "excel" ? "회계보고서 생성 중" : "회계보고서 저장"}</button>
-            <ReceiptExportControl format={receiptExportFormat} onFormatChange={setReceiptExportFormat} onExport={handleReceiptExport} busy={outputBusy} disabled={outputBusy !== null || project.expenses.length === 0} compact />
           </div>
         </header>
 
         {view === "overview" && (
-          <Overview project={project} totals={totals} incomes={incomes} issues={issues} setView={setView} setEditingExpense={openExpenseEditor} />
+          <Overview project={project} totals={totals} issues={issues} setView={setView} setEditingExpense={openExpenseEditor} />
         )}
         {view === "accounting" && <AccountingView key={project.id} project={project} incomes={incomes} totals={totals} issues={issues} updateProject={updateProject} onAdd={() => openExpenseEditor(newExpense(project))} onEdit={openExpenseEditor} onDelete={(id) => updateProject((current) => ({ ...current, expenses: current.expenses.filter((expense) => expense.id !== id) }))} />}
         {view === "receipts" && <ReceiptBookView project={project} updateProject={updateProject} onEditExpense={openExpenseEditor} exportFormat={receiptExportFormat} onExportFormatChange={setReceiptExportFormat} onExport={handleReceiptExport} outputBusy={outputBusy} />}
@@ -636,53 +638,87 @@ function App() {
   );
 }
 
-function Overview({ project, totals, incomes, issues, setView, setEditingExpense }: {
+function Overview({ project, totals, issues, setView, setEditingExpense }: {
   project: ProjectData;
   totals: ReturnType<typeof expenseTotals>;
-  incomes: ReturnType<typeof incomeTotals>;
   issues: ReturnType<typeof validateProject>;
   setView: (view: ViewId) => void;
   setEditingExpense: (expense: Expense) => void;
 }) {
-  const difference = reconciliationSummary(project).difference;
-  const reviewIssues = useMemo(() => summarizeValidationIssues(project, issues), [project, issues]);
+  const { income, expense, returnAmount, difference } = reconciliationSummary(project);
+  const largestAmount = Math.max(0, ...CATEGORY_DEFINITIONS.map((category) => totals.byCategory[category.id]));
+  const reviewIssues = useMemo(() => errorsFirst(summarizeValidationIssues(project, issues)), [project, issues]);
+  const incomeRows = [
+    { label: "회비", amount: income.dues },
+    { label: "팀별사역지원금", amount: income.teamSupport },
+    { label: "재정플로잉", amount: income.flowing },
+  ];
   return (
     <section className="page page-overview">
-      <PageHeading eyebrow="ACCOUNTING WORKSPACE" title={`${project.meta.teamName || "회계 프로젝트"}, 오늘도 차근차근.`} action={
-        <button className="button accent" onClick={() => setEditingExpense(newExpense(project))}><Plus size={18} /> 지출 등록</button>
-      } />
-      <div className="metric-grid overview-totals">
-        <Metric icon={CircleDollarSign} tone="navy" label="총수입" value={money(incomes.total)} sub="회비·팀별사역비·플로잉" />
-        <Metric icon={WalletCards} tone="orange" label="총지출" value={money(totals.total)} sub={`${project.expenses.length}건의 영수증`} />
-        <Metric icon={Archive} tone="green" label="현재 차액" value={money(difference)} sub={difference === 0 ? "수입과 지출 일치" : "환입액 포함 검산 필요"} />
-      </div>
-      <div className="overview-grid">
-        <div className="panel spending-panel">
-          <div className="panel-heading"><div><span className="eyebrow">EXPENSES</span><h2>항목별 지출</h2></div><button className="text-button" onClick={() => setView("accounting")}>전체 내역 <ArrowRight size={15} /></button></div>
-          <div className="category-bars">
-            {project.expenses.length === 0 && <p className="overview-empty">첫 지출을 등록하면 항목별 금액이 표시됩니다.</p>}
-            {CATEGORY_DEFINITIONS.filter((category) => project.expenses.some((item) => item.category === category.id)).map((category) => {
+      <section className="statement">
+        <div className="block-heading"><h2>수입과 지출</h2><div>
+          <button className="text-button" onClick={() => setView("accounting")}>전체 내역 <ArrowRight size={16} /></button>
+          <button className="button accent" onClick={() => setEditingExpense(newExpense(project))}><Plus size={16} /> 지출 등록</button>
+        </div></div>
+          <div className="statement-sides">
+          <div className="statement-side"><h3>수입</h3>
+            <dl className="statement-rows">{incomeRows.map((row, index) => <div key={row.label} className={row.amount ? "" : "zero"}><dt><i>{index + 1}.</i> {row.label}</dt><dd>{money(row.amount)}</dd></div>)}</dl>
+            <dl className="statement-total"><div><dt>총수입</dt><dd>{money(income.total)}</dd></div></dl>
+          </div>
+          <div className="statement-side"><h3>지출</h3>
+            <dl className="statement-rows">{CATEGORY_DEFINITIONS.map((category) => {
               const amount = totals.byCategory[category.id];
-              const width = totals.total ? Math.max(2, amount / totals.total * 100) : 2;
-              return <div className="category-row" key={category.id}><span className={`category-index c${category.number}`}>{category.number}</span><strong>{category.label}</strong><div className="bar-track"><i style={{ width: `${width}%` }} /></div><b>{money(amount)}</b></div>;
-            })}
+              return <div key={category.id} className={amount ? "" : "zero"}><dt><i>{category.number}.</i> {category.label}</dt><dd><span className="share" aria-hidden="true"><i style={{ width: `${largestAmount ? amount / largestAmount * 100 : 0}%` }} /></span>{money(amount)}</dd></div>;
+            })}</dl>
+            <dl className="statement-total"><div><dt>총지출</dt><dd>{money(expense.total)}</dd></div><div><dt>환입액</dt><dd>{money(returnAmount)}</dd></div></dl>
           </div>
         </div>
-        <div className="panel checklist-panel">
-          <div className="panel-heading"><div><span className="eyebrow">CHECKLIST</span><h2>지금 확인할 것</h2></div><span className="issue-count">{reviewIssues.length}</span></div>
-          <div className="issue-list">
-            {reviewIssues.slice(0, 3).map((issue) => <div className="issue-item" key={issue.id}><span className={issue.severity}><AlertCircle size={17} /></span><div><div className="issue-title-row"><strong>{issue.title}</strong>{issue.count > 1 && <em>{issue.count}건 요약</em>}</div><p>{issue.detail}</p>{issue.targetSummary && <p className="issue-target-summary">{issue.targetSummary}</p>}</div></div>)}
-            {reviewIssues.length === 0 && <div className="empty-state compact"><BadgeCheck size={28} /><strong>{project.expenses.length ? "자동 검토를 통과했습니다" : "검토할 지출이 없습니다"}</strong><span>출력 전 원본 영수증 순서만 다시 확인하세요.</span></div>}
-          </div>
-          {reviewIssues.length > 3 && <button className="full-link" onClick={() => setView("accounting")}>나머지 {reviewIssues.length - 3}종도 확인하기</button>}
-        </div>
-      </div>
+        <div className={`statement-result ${balanceTone(project, difference)}`}><span>차액</span><strong>{money(difference)}</strong><BalanceStatus project={project} difference={difference} /></div>
+      </section>
+      <section className="checklist">
+        <div className="block-heading"><h2>지금 확인할 것 {reviewIssues.length > 0 && <span>{issues.length}건</span>}</h2></div>
+        <IssueList issues={reviewIssues.slice(0, 3)} brief />
+        {reviewIssues.length === 0 && <div className="empty-state compact"><strong>{project.expenses.length ? "자동 검토를 통과했습니다" : "검토할 지출이 없습니다"}</strong>{project.expenses.length > 0 && <span>출력 전 원본 영수증 순서만 확인하세요.</span>}</div>}
+        {reviewIssues.length > 3 && <button className="button full-link" onClick={() => setView("accounting")}>전체 보기</button>}
+      </section>
     </section>
   );
 }
 
-function Metric({ icon: Icon, tone, label, value, sub }: { icon: typeof CircleDollarSign; tone: string; label: string; value: string; sub: string }) {
-  return <div className="metric-card"><div className={`metric-icon ${tone}`}><Icon size={21} /></div><div><span>{label}</span><h3>{value}</h3><p>{sub}</p></div></div>;
+const hasStarted = (project: ProjectData) => project.expenses.length > 0 || incomeTotals(project).total > 0;
+const balanceTone = (project: ProjectData, difference: number) => !hasStarted(project) ? "not-started" : difference === 0 ? "balanced" : "unbalanced";
+
+function BalanceStatus({ project, difference }: { project: ProjectData; difference: number }) {
+  if (!hasStarted(project)) return <em className="balance-status">검산 전</em>;
+  return <em className="balance-status">{difference === 0 ? <><Check size={16} /> 일치</> : <><AlertCircle size={16} /> 확인 필요</>}</em>;
+}
+
+/** 어느 화면에서나 보이는 검산식. 차액이 0원이 되는 것이 이 앱의 목표다. */
+function BalanceSummary({ project }: { project: ProjectData }) {
+  const { income, expense, returnAmount, difference } = reconciliationSummary(project);
+  if (!hasStarted(project)) return null;
+  return <section className={`balance ${balanceTone(project, difference)}`} aria-label="검산">
+    <dl>
+      <div><dt>총수입</dt><dd>{money(income.total)}</dd></div>
+      <div><dt><i>−</i> 총지출</dt><dd>{money(expense.total)}</dd></div>
+      <div><dt><i>−</i> 환입액</dt><dd>{money(returnAmount)}</dd></div>
+    </dl>
+    <div className="balance-result"><span>차액</span><strong>{money(difference)}</strong><BalanceStatus project={project} difference={difference} /></div>
+  </section>;
+}
+
+/** 제출을 막는 오류를 주의보다 먼저 보여 준다. 같은 등급 안에서는 검토 순서를 지킨다. */
+const errorsFirst = (issues: ReturnType<typeof summarizeValidationIssues>) => [
+  ...issues.filter((issue) => issue.severity === "error"),
+  ...issues.filter((issue) => issue.severity !== "error"),
+];
+
+function IssueList({ issues, brief = false }: { issues: ReturnType<typeof summarizeValidationIssues>; brief?: boolean }) {
+  return <ul className="issue-list">{issues.map((issue) => <li key={issue.id} className={issue.severity}>
+    <span className="severity">{issue.severity === "error" ? "오류" : "주의"}</span>
+    <div><strong>{issue.title}</strong>{!brief && <p>{issue.detail}</p>}</div>
+    {(issue.targetSummary || issue.count > 1) && <p className="issue-target-summary">{issue.targetSummary ?? `${issue.count}건`}</p>}
+  </li>)}</ul>;
 }
 
 function AccountingView({ project, incomes, totals, issues, updateProject, onAdd, onEdit, onDelete }: {
@@ -698,7 +734,7 @@ function AccountingView({ project, incomes, totals, issues, updateProject, onAdd
   const [filter, setFilter] = useState<CategoryId | "all">("all");
   const [incomeExpanded, setIncomeExpanded] = useState(false);
   const [reviewExpanded, setReviewExpanded] = useState(false);
-  const reviewIssues = useMemo(() => summarizeValidationIssues(project, issues), [project, issues]);
+  const reviewIssues = useMemo(() => errorsFirst(summarizeValidationIssues(project, issues)), [project, issues]);
   const errorIssueCount = issues.filter((item) => item.severity === "error").length;
   const warningIssueCount = issues.filter((item) => item.severity === "warning").length;
   const errorGroupCount = reviewIssues.filter((item) => item.severity === "error").length;
@@ -737,28 +773,44 @@ function AccountingView({ project, incomes, totals, issues, updateProject, onAdd
     },
   }));
   const showReview = project.expenses.length > 0 || project.incomes.length > 0 || incomes.total > 0;
+  const expenseGroups = CATEGORY_DEFINITIONS
+    .map((category) => ({ category, items: expenses.filter((expense) => expense.category === category.id) }))
+    .filter((group) => group.items.length > 0);
+  const issuesByExpense = useMemo(() => {
+    const grouped = new Map<string, typeof issues>();
+    for (const issue of issues) if (issue.expenseId) grouped.set(issue.expenseId, [...(grouped.get(issue.expenseId) ?? []), issue]);
+    return grouped;
+  }, [issues]);
+  const krwOnly = usedForeignCurrencies.length === 0;
+  const expenseYears = [...new Set(project.expenses.map((expense) => expense.date.slice(0, 4)).filter(Boolean))];
+  const ledgerDate = (date: string) => (expenseYears.length === 1 ? date.slice(5) : date).replaceAll("-", ".");
   return <section className="page accounting-page">
-    <PageHeading eyebrow="ACCOUNTING & REVIEW" title="회계 입력·검토" />
     <div className="ledger-summaries">
       <div className="ledger-summary-toggles">
         <button type="button" className="summary-toggle" aria-label={`수입 관리 ${incomeExpanded ? "접기" : "펼치기"}`} aria-expanded={incomeExpanded} aria-controls="income-management-content" onClick={() => setIncomeExpanded(!incomeExpanded)}>
-          <WalletCards size={17} /><strong>수입 관리</strong><span className="summary-value">총 {money(incomes.total)}</span><ChevronDown size={16} />
+          <strong>수입 관리</strong><span className="summary-value">총 {money(incomes.total)}</span><ChevronDown className="chevron" size={16} />
         </button>
         {showReview && <button type="button" className="summary-toggle" aria-label={`자동 검토 ${reviewExpanded ? "접기" : "펼치기"}`} aria-expanded={reviewExpanded} aria-controls="automatic-review-content" onClick={() => setReviewExpanded(!reviewExpanded)}>
-          <BadgeCheck size={17} /><strong>자동 검토</strong>
+          <strong>자동 검토</strong>
           <span className="severity-summary">{errorGroupCount === 0 && warningGroupCount === 0 ? <span className="clear">이상 없음</span> : <>
-            {errorGroupCount > 0 && <span className="error">오류 {errorGroupCount}종{errorIssueCount > errorGroupCount ? ` · ${errorIssueCount}건` : ""}</span>}
-            {warningGroupCount > 0 && <span className="warning">주의 {warningGroupCount}종{warningIssueCount > warningGroupCount ? ` · ${warningIssueCount}건` : ""}</span>}
-          </>}</span><ChevronDown size={16} />
+            {errorGroupCount > 0 && <span className="error">오류 {errorIssueCount}</span>}
+            {warningGroupCount > 0 && <span className="warning">주의 {warningIssueCount}</span>}
+          </>}</span><ChevronDown className="chevron" size={16} />
         </button>}
       </div>
       <section id="income-management-content" aria-label="수입 관리" className="ledger-summary-body" hidden={!incomeExpanded}>
-        <div className="dues-equation"><label><span>1인당 회비</span><div><MoneyInput value={project.duesPerPerson} onChange={(value) => updateProject((current) => ({ ...current, duesPerPerson: value }))} /><em>원</em></div></label><b>×</b><label><span>인원수</span><div><input type="number" min="0" value={project.meta.headcount || ""} onChange={(event) => updateProject((current) => ({ ...current, meta: { ...current.meta, headcount: Math.max(0, Number(event.target.value) || 0) } }))} /><em>명</em></div></label><b>=</b><div className="dues-result"><span>회비 합계</span><strong>{money(incomes.dues)}</strong></div></div>
-        <div className="other-income-grid">{otherIncomes.map((source) => <label key={source.type}><span>{source.title}</span><div><MoneyInput value={source.amount} onChange={(value) => setIncomeAmount(source.type, value)} /><em>원</em></div></label>)}</div>
-        <div className={`support-return-card ${teamMinistryExcess > 0 ? "funded" : reconciliation.returnAmount > 0 ? "returning" : "used"}`}><div className="support-return-title"><span><CircleDollarSign size={18} /></span><div><strong>팀별사역지원금 사용 현황</strong><small>{teamMinistryExcess > 0 ? `지원금 초과 ${money(teamMinistryExcess)}은 팀회비로 자동 충당됩니다.` : "6. 팀별사역비 항목으로 등록한 지출을 지원금 사용액으로 계산합니다."}</small></div></div><div className="support-return-formula"><span><small>팀별사역지원금</small><strong>{money(reconciliation.income.teamSupport)}</strong></span><i>−</i><span><small>6. 팀별사역비</small><strong>{money(reconciliation.teamMinistryAmount)}</strong></span><i>=</i><span className="support-return-result"><small>환입액 (최소 0원)</small><strong>{money(reconciliation.returnAmount)}</strong></span>{teamMinistryExcess > 0 && <span className="support-dues-used"><small>팀회비 자동 충당</small><strong>{money(teamMinistryExcess)}</strong></span>}</div></div>
+        <div className="income-inputs"><div className="dues-equation"><label><span>1인당 회비</span><div><MoneyInput value={project.duesPerPerson} onChange={(value) => updateProject((current) => ({ ...current, duesPerPerson: value }))} /><em>원</em></div></label><b>×</b><label><span>인원수</span><div><input type="number" min="0" value={project.meta.headcount || ""} onChange={(event) => updateProject((current) => ({ ...current, meta: { ...current.meta, headcount: Math.max(0, Number(event.target.value) || 0) } }))} /><em>명</em></div></label><b>=</b><div className="dues-result"><span>회비 합계</span><strong>{money(incomes.dues)}</strong></div></div>
+        <div className="other-income-grid">{otherIncomes.map((source) => <label key={source.type}><span>{source.title}</span><div><MoneyInput value={source.amount} onChange={(value) => setIncomeAmount(source.type, value)} /><em>원</em></div></label>)}</div></div>
+        <div className={`support-return-card ${teamMinistryExcess > 0 ? "funded" : reconciliation.returnAmount > 0 ? "returning" : "used"}`}><h3>팀별사역지원금 사용 현황</h3><dl>
+          <div><dt>팀별사역지원금</dt><dd>{money(reconciliation.income.teamSupport)}</dd></div>
+          <div><dt><i>−</i> 6. 팀별사역비</dt><dd>{money(reconciliation.teamMinistryAmount)}</dd></div>
+          <div className="support-return-result"><dt>환입액</dt><dd>{money(reconciliation.returnAmount)}</dd></div>
+          {teamMinistryExcess > 0 && <div><dt>팀회비 자동 충당</dt><dd>{money(teamMinistryExcess)}</dd></div>}
+        </dl></div>
       </section>
       {showReview && <section id="automatic-review-content" aria-label="자동 검토" className="ledger-summary-body" hidden={!reviewExpanded}>
-        <div className="issue-list review-grid">{reviewIssues.map((issue) => <div className="issue-item" key={issue.id}><span className={issue.severity}><AlertCircle size={17} /></span><div><div className="issue-title-row"><strong>{issue.title}</strong>{issue.count > 1 && <em>{issue.count}건 요약</em>}</div><p>{issue.detail}</p>{issue.targetSummary && <p className="issue-target-summary">{issue.targetSummary}</p>}</div></div>)}{reviewIssues.length === 0 && <div className="empty-state compact"><BadgeCheck size={30} /><strong>자동 검사를 모두 통과했습니다</strong><span>수입과 지출, 증빙 및 정산 검산이 일치합니다.</span></div>}</div>
+        <IssueList issues={reviewIssues} />
+        {reviewIssues.length === 0 && <div className="empty-state compact"><strong>자동 검토를 통과했습니다</strong></div>}
       </section>}
     </div>
     {usedForeignCurrencies.length > 0 && <section className="panel common-exchange-panel compact-exchange" aria-label="공통 환율">
@@ -768,24 +820,59 @@ function AccountingView({ project, incomes, totals, issues, updateProject, onAdd
         const expenseCount = project.expenses.filter((expense) => expenseCurrency(expense) === currency).length;
         return <label className="common-exchange-rate" key={currency}>
           <span className="currency-mark">{definition.symbol}</span>
-          <span className="currency-name"><strong>{definition.label}</strong><small>{currency} 지출 {expenseCount}건에 공통 적용</small></span>
+          <span className="currency-name"><strong>{definition.label}</strong><small>{currency} · {expenseCount}건</small></span>
           <span className="exchange-equation"><b>1 {definition.unitLabel}</b><i>=</i><MoneyInput aria-label={`${definition.label} 공통 원화 환율`} value={commonExchangeRates[currency] ?? 0} placeholder="환율" onChange={(value) => setCommonExchangeRate(currency, value)} /><em>원</em></span>
         </label>;
       })}</div>
     </section>}
-    {(project.expenses.length > 0 || incomes.total > 0) && <div className="reconcile-floating-anchor">
-      <div className="reconcile-card live-reconcile floating-reconcile"><div><span>총수입</span><strong>{money(reconciliation.income.total)}</strong></div><i>−</i><div><span>총지출</span><strong>{money(reconciliation.expense.total)}</strong></div><i>−</i><div><span>환입액</span><strong>{money(reconciliation.returnAmount)}</strong></div><i>=</i><div className={reconciliation.difference === 0 ? "balanced" : "unbalanced"}><span>실시간 검산 차액</span><strong>{money(reconciliation.difference)}</strong></div><div className={`balance-status ${reconciliation.difference === 0 ? "ok" : "warn"}`}>{reconciliation.difference === 0 ? <Check size={18} /> : <AlertCircle size={18} />}{reconciliation.difference === 0 ? "일치" : "확인 필요"}</div></div>
-    </div>}
-    <div className="ledger-section-heading"><div className="ledger-title"><h2>지출 내역</h2><span>{project.expenses.length}건</span></div><div className="ledger-heading-actions"><strong>원화 환산 {money(totals.total)}</strong><button className="button accent" onClick={onAdd}><Plus size={17} /> 지출 등록</button></div></div>
-    {project.expenses.length > 0 && <div className="filter-strip no-print"><button className={filter === "all" ? "active" : ""} onClick={() => setFilter("all")}>전체 <b>{project.expenses.length}</b></button>{CATEGORY_DEFINITIONS.map((category) => <button key={category.id} className={filter === category.id ? "active" : ""} onClick={() => setFilter(category.id)}>{category.label} <b>{project.expenses.filter((expense) => expense.category === category.id).length}</b></button>)}</div>}
-    {project.expenses.length === 0 ? <div className="panel ledger-welcome">
-      <ReceiptText size={30} /><strong>첫 지출을 등록하세요</strong>
-      <p>영수증의 날짜, 내용, 금액을 입력하면 여기에 표시됩니다.</p>
-    </div> : <div className="panel table-panel"><table className={`ledger-table ${usedForeignCurrencies.length ? "" : "krw-only"}`}><thead><tr><th>항목</th><th>날짜</th><th>내용</th><th className="numeric">결제 금액</th><th>원화 환산</th><th>번호</th><th>증빙</th><th>내부 정산</th><th className="actions"><button className="ledger-table-add no-print" aria-label="표에서 지출 등록" title="지출 등록" onClick={onAdd}><Plus size={16} /></button></th></tr></thead><tbody>
-      {expenses.map((expense) => { const person = project.people.find((item) => item.id === expense.payerId); const currency = expenseCurrency(expense); const appliedRate = currency === "KRW" ? undefined : commonExchangeRates[currency]; const convertedAmount = expenseAmountKrw(expense, commonExchangeRates); const hasRate = hasExchangeRateForCurrency(currency, commonExchangeRates); return <tr key={expense.id} className="editable-row" title="클릭하여 지출 수정" onClick={() => onEdit(expense)}><td><span className={`category-pill c${getCategory(expense.category).number}`}>{getCategory(expense.category).label}</span></td><td>{expense.date}</td><td><strong>{expenseContentForEditor(expense)}</strong>{expense.note && <span>{expense.note}</span>}{expense.category === "teamMinistry" && <span className="team-support-badge"><CircleDollarSign size={11} /> 팀별사역지원금 사용액</span>}</td><td className="numeric source-amount"><strong>{formatExpenseAmount(expense)}</strong>{isForeignExpense(expense) && <span>결제 통화</span>}</td><td className="exchange-rate-cell">{isForeignExpense(expense) ? <><span className="applied-rate">공통 환율 · 1 {currencyDefinition(currency).unitLabel} = {hasRate ? `${appliedRate}원` : "미입력"}</span><strong className={hasRate ? "converted" : "missing"}>{hasRate ? `= ${money(convertedAmount)}` : "공통 환율 입력 필요"}</strong></> : <span className="krw-no-conversion">원화 · 환산 없음</span>}</td><td><span className="receipt-number">{expense.receiptNumber}</span></td><td><span className={`evidence-badge ${expense.receiptMode === "offline-original" ? "offline" : "online"}`}>{expense.receiptMode === "offline-original" ? "실물 원본" : `온라인 ${expense.attachments.length}`}</span></td><td>{expense.paymentSource === "personal" ? <span className="internal-only">{person?.name || "미지정"} · {expense.settlementStatus === "settled" ? "완료" : "정산 전"}</span> : <span className="muted">팀비</span>}</td><td className="actions"><button aria-label="수정" onClick={(event) => { event.stopPropagation(); onEdit(expense); }}>수정</button><button aria-label="삭제" className="danger" onClick={(event) => { event.stopPropagation(); onDelete(expense.id); }}><Trash2 size={15} /></button></td></tr>; })}
-      {expenses.length === 0 && <tr><td colSpan={9}><div className="empty-state ledger-empty"><ReceiptText size={34} /><strong>이 항목에 등록된 지출이 없습니다</strong></div></td></tr>}
-    </tbody></table></div>}
-
+    <div className="ledger-bar">
+      <h2>지출 내역</h2>
+      <button className="button accent" onClick={onAdd}><Plus size={16} /> 지출 등록</button>
+      {project.expenses.length > 0 && <div className="filter-strip no-print">
+        <button className={filter === "all" ? "active" : ""} aria-pressed={filter === "all"} onClick={() => setFilter("all")}>전체 <b>{project.expenses.length}</b></button>
+        {CATEGORY_DEFINITIONS.map((category) => {
+          const count = project.expenses.filter((expense) => expense.category === category.id).length;
+          return <button key={category.id} className={`${filter === category.id ? "active" : ""}${count ? "" : " zero"}`} aria-pressed={filter === category.id} onClick={() => setFilter(category.id)}>{category.label} <b>{count}</b></button>;
+        })}
+      </div>}
+    </div>
+    {project.expenses.length === 0 ? <div className="ledger-welcome">
+      <strong>첫 지출을 등록하세요</strong>
+    </div> : <div className="table-panel"><table className={`ledger-table${krwOnly ? " krw-only" : ""}`}>
+      <thead><tr>
+        <th className="number">번호</th><th className="date">날짜{expenseYears.length === 1 && <small> {expenseYears[0]}</small>}</th><th className="content">내용</th><th className="review">검토</th><th className="evidence">증빙</th><th className="payer">내부 정산</th><th className="amount">결제 금액</th><th className="converted">원화 환산</th>
+        <th className="actions"><button className="ledger-table-add no-print" aria-label="표에서 지출 등록" title="지출 등록" onClick={onAdd}><Plus size={16} /></button></th>
+      </tr></thead>
+      {expenseGroups.map(({ category, items }) => <tbody key={category.id}>
+        <tr className="ledger-group">
+          <th colSpan={6} scope="rowgroup"><strong>{category.number}. {category.label}</strong> {category.id === "teamMinistry" && <span>팀별사역지원금 사용액</span>}</th>
+          <td className="amount">{krwOnly && money(totals.byCategory[category.id])}</td><td className="converted">{money(totals.byCategory[category.id])}</td><td />
+        </tr>
+        {items.map((expense) => {
+          const person = project.people.find((item) => item.id === expense.payerId);
+          const currency = expenseCurrency(expense);
+          const foreign = isForeignExpense(expense);
+          const hasRate = hasExchangeRateForCurrency(currency, commonExchangeRates);
+          const rate = currency === "KRW" ? undefined : commonExchangeRates[currency];
+          const convertedAmount = expenseAmountKrw(expense, commonExchangeRates);
+          const rowIssues = issuesByExpense.get(expense.id) ?? [];
+          const rowSeverity = rowIssues.some((issue) => issue.severity === "error") ? "error" : "warning";
+          return <tr key={expense.id} className="editable-row" title="클릭하여 지출 수정" onClick={() => onEdit(expense)}>
+            <td className="number">{expense.receiptNumber}</td>
+            <td className="date">{ledgerDate(expense.date)}</td>
+            <td className="content"><strong>{expenseContentForEditor(expense)}</strong>{expense.note && <span>{expense.note}</span>}</td>
+            <td className="review">{rowIssues.length > 0 && <span className={rowSeverity} title={rowIssues.map((issue) => issue.title).join("\n")}>{rowSeverity === "error" ? "오류" : "주의"}{rowIssues.length > 1 && ` ${rowIssues.length}`}</span>}</td>
+            <td className="evidence">{expense.receiptMode === "offline-original" ? "실물 원본" : `온라인 ${expense.attachments.length}`}</td>
+            <td className="payer">{expense.paymentSource === "personal" ? <span className={expense.settlementStatus === "settled" ? "" : "pending"}>{person?.name || "미지정"} · {expense.settlementStatus === "settled" ? "완료" : "정산 전"}</span> : <span className="muted">팀비</span>}</td>
+            <td className="amount"><strong>{formatExpenseAmount(expense)}</strong></td>
+            <td className="converted">{foreign ? <><strong className={hasRate ? "" : "missing"}>{hasRate ? `= ${money(convertedAmount)}` : "환율 입력 필요"}</strong></> : <strong>{money(convertedAmount)}</strong>}</td>
+            <td className="actions"><button aria-label="수정" onClick={(event) => { event.stopPropagation(); onEdit(expense); }}>수정</button><button aria-label="삭제" className="danger" onClick={(event) => { event.stopPropagation(); onDelete(expense.id); }}><Trash2 size={16} /></button></td>
+          </tr>;
+        })}
+      </tbody>)}
+      {expenses.length === 0 && <tbody><tr><td colSpan={9}><div className="empty-state"><strong>등록된 지출이 없습니다</strong></div></td></tr></tbody>}
+      <tfoot><tr><th colSpan={6}>총지출</th><td className="amount">{krwOnly && money(totals.total)}</td><td className="converted">{money(totals.total)}</td><td /></tr></tfoot>
+    </table></div>}
   </section>;
 }
 
@@ -848,9 +935,6 @@ function ReceiptBookView({ project, updateProject, onEditExpense, exportFormat, 
   const selectedOfflineHolders = selectedItem?.evidenceId
     ? project.categoryEvidence.find((evidence) => evidence.id === selectedItem.evidenceId)?.offlineHolders ?? []
     : selectedItem ? offlineHoldersForExpense(selectedItem.expense) : [];
-  const selectedOfflineHolderDimensions = selectedItem?.offlineHolder && selectedPlacement
-    ? offlineHolderDimensionsLabel(selectedPlacement)
-    : "";
   const selectedOfflineItemName = selectedItem?.evidenceId ? "증빙" : "영수증";
   const updateAttachmentLayout = (attachmentId: string, updater: (layout: NonNullable<Attachment["layout"]>) => NonNullable<Attachment["layout"]>) => updateProject((current) => {
     const updateAttachment = (attachment: Attachment) => attachment.id === attachmentId ? { ...attachment, layout: updater({ ...DEFAULT_IMAGE_LAYOUT, ...attachment.layout }) } : attachment;
@@ -1105,18 +1189,16 @@ function ReceiptBookView({ project, updateProject, onEditExpense, exportFormat, 
     setSelectedOfflineHolderId(holder.id);
   };
   return <section className="page receipt-page-wrap" onPointerDownCapture={handleEditorBackgroundPointerDown}>
-    <PageHeading eyebrow="RECEIPT BOOK EDITOR" title="영수증철 편집" action={
-      project.expenses.length > 0 && <div className="work-heading-actions">
-        <button className="work-option" aria-expanded={helpOpen} aria-controls="receipt-placement-help" onClick={() => setHelpOpen(!helpOpen)}>배치 도움말 <ChevronDown size={14} /></button>
-        <button className="work-option mobile-tools-toggle" aria-expanded={toolsOpen} aria-controls="receipt-output-tools" onClick={() => setToolsOpen(!toolsOpen)}><SlidersHorizontal size={15} /> 용지 도구</button>
-      </div>
-    } />
-    {project.expenses.length > 0 && helpOpen && <div id="receipt-placement-help" className="receipt-toolbar receipt-help-content no-print"><div><strong>편집 표시</strong><span>바깥의 옅은 회색 실선은 영수증 크기를 보여 주며 인쇄되지 않습니다. 실물 부착칸의 1cm 안쪽 긴 점선은 인쇄됩니다.</span></div><div><span className="legend online" /><strong>선택</strong><span>흰색 핸들로 그림·홀더 크기 조절</span></div><div><Crop size={14} /><strong>자르기</strong><span>검은 핸들로 영역 조절 · 그림 드래그로 위치 이동</span></div><div><strong>세로 우선 자동 배치</strong><span>위→아래로 채운 뒤 다음 열로 이동 · 크기 변경 즉시 재배치</span></div><div className="manual-reminder"><AlertCircle size={16} /> 지출 정보와 번호는 내보낸 파일에 넣지 않고 인쇄 후 직접 기입</div></div>}
+    {project.expenses.length > 0 && <div className="work-heading-actions no-print">
+      <button className="text-button" aria-expanded={helpOpen} aria-controls="receipt-placement-help" onClick={() => setHelpOpen(!helpOpen)}>배치 도움말 <ChevronDown className="chevron" size={16} /></button>
+      <button className="button mobile-tools-toggle" aria-expanded={toolsOpen} aria-controls="receipt-output-tools" onClick={() => setToolsOpen(!toolsOpen)}><SlidersHorizontal size={16} /> 용지 도구</button>
+    </div>}
+    {project.expenses.length > 0 && helpOpen && <div id="receipt-placement-help" className="receipt-toolbar receipt-help-content no-print"><div><strong>편집 표시</strong><span>번호 라벨과 회색 실선은 인쇄되지 않고, 부착칸 안쪽 점선은 인쇄됩니다.</span></div><div><span className="legend online" /><strong>선택</strong><span>흰 핸들로 크기 조절</span></div><div><Crop size={14} /><strong>자르기</strong><span>검은 핸들로 영역 조절, 그림을 끌어 이동</span></div><div><strong>큰 영수증</strong><span>접지 말고 잘라 조각 수만큼 부착칸 추가 (1-1, 1-2…)</span></div><div><strong>자동 배치</strong><span>위→아래, 다음 열 순서</span></div><div className="manual-reminder"><AlertCircle size={16} /> 지출 정보와 번호는 인쇄 후 직접 기입하세요</div></div>}
     {selectedItem && <div className="receipt-floating-toolbar-anchor no-print"><div className={`panel receipt-editor-controls active ${selectedItem.offlineHolder ? "holder-controls" : ""}`}>
       <div className="editor-selection">{selectedItem.offlineHolder ? <ReceiptText size={22} /> : <FileImage size={22} />}<div>
-        <strong>{selectedItem.attachment?.originalName ?? `오프라인 실물 부착 공간 · ${selectedOfflineHolderDimensions}`}</strong>
+        <strong>{selectedItem.attachment?.originalName ?? "실물 부착칸"}</strong>
         <span title={selectedItem.offlineHolder ? `실제 ${selectedOfflineItemName} 크기와 최대한 비슷하게 맞추세요. 큰 ${selectedOfflineItemName}은 접지 말고, 잘라 붙일 조각 수만큼 ${selectedOfflineItemName} 개수를 추가하세요. 같은 영수증은 1-1, 1-2처럼 표시됩니다.` : undefined}>
-          {selectedItem.offlineHolder ? `실제 크기에 맞춤 · 크면 접지 말고 조각 수만큼 ${selectedOfflineItemName} 추가 (1-1, 1-2…)` : `${getCategory(selectedItem.expense.category).label} · ${selectedItem.expense.content}`}
+          {selectedItem.evidenceId ? "공통 주유비 산정 증빙" : `${getCategory(selectedItem.expense.category).label} · ${selectedItem.expense.content}`}
         </span>
       </div></div>
       {!selectedItem.evidenceId && <button className="button secondary expense-detail-button" onClick={() => onEditExpense(selectedItem.expense)}><FileSpreadsheet size={16} /> 지출 명세 보기</button>}
@@ -1137,10 +1219,10 @@ function ReceiptBookView({ project, updateProject, onEditExpense, exportFormat, 
     {project.expenses.length > 0 && <div className="receipt-editor-workspace-shell">
       <div ref={stageRef} className="receipt-pages-stage" aria-label={`영수증철 편집 용지 ${Math.round(editorZoom * 100)}%`}>
       {project.expenses.some((expense) => expense.category === "transport" && expense.isFuel) && !((transportFuelEvidence?.attachments.length ?? 0) > 0 || (transportFuelEvidence?.offlineHolders?.length ?? 0) > 0)
-        && <div className="receipt-page-zoom-frame" style={receiptPageFrameStyle}><div className="receipt-page-zoom-content" style={receiptPageContentStyle}><div className="receipt-sheet shared-evidence"><ReceiptHeader project={project} /><div className={`attachment-placeholder no-print ${fuelPasteArmed ? "paste-waiting" : ""} ${fuelEvidenceBusy ? "processing" : ""}`} aria-busy={fuelEvidenceBusy}>{fuelEvidenceBusy ? <LoaderCircle className="spin" size={35} /> : <Fuel size={35} />}<strong>{fuelEvidenceBusy ? "증빙 이미지를 변환하고 있습니다" : "주유비 산정 증빙을 추가하세요"}</strong><span>{fuelEvidenceBusy ? "HEIF·PDF 파일은 편집 가능한 이미지로 바꾸는 데 잠시 시간이 걸릴 수 있습니다." : "첫 주유비 지출 바로 앞에 배치되는 공통 자료입니다. 온라인 파일이나 인쇄 후 붙일 오프라인 칸을 여러 개 추가할 수 있습니다."}</span><div className="attachment-placeholder-actions"><button className="button secondary" onClick={addFuelEvidence} disabled={!project.projectDirectory || fuelEvidenceBusy}>{fuelEvidenceBusy ? <LoaderCircle className="spin" size={17} /> : <FileImage size={17} />} {fuelEvidenceBusy ? "변환 중" : "온라인 파일 선택"}</button><button className={`button secondary clipboard-arm-button ${fuelPasteArmed ? "active" : ""}`} aria-pressed={fuelPasteArmed} onClick={() => { const next = !fuelPasteArmed; setFuelPasteArmed(next); setFuelPasteStatus(next ? "이제 ⌘V / Ctrl+V를 눌러 이미지를 붙여넣으세요." : "붙여넣기 대기를 취소했습니다."); }} disabled={!project.projectDirectory || fuelEvidenceBusy}><ClipboardPaste size={17} /> {fuelPasteArmed ? "붙여넣기 대기 중" : "클립보드 붙여넣기"}</button><button className="button secondary" onClick={addFuelOfflineHolder} disabled={fuelEvidenceBusy}><ReceiptText size={17} /> 오프라인 부착칸</button></div>{fuelPasteStatus && <small className={fuelPasteArmed || fuelEvidenceBusy ? "paste-status active" : "paste-status"} role="status" aria-live="polite">{fuelPasteStatus}</small>}{!project.projectDirectory && <small>온라인 파일은 프로젝트를 먼저 저장해야 첨부할 수 있습니다.</small>}</div></div></div></div>}
+        && <div className="receipt-page-zoom-frame" style={receiptPageFrameStyle}><div className="receipt-page-zoom-content" style={receiptPageContentStyle}><div className="receipt-sheet shared-evidence"><ReceiptHeader project={project} /><div className={`attachment-placeholder no-print ${fuelPasteArmed ? "paste-waiting" : ""} ${fuelEvidenceBusy ? "processing" : ""}`} aria-busy={fuelEvidenceBusy}>{fuelEvidenceBusy ? <LoaderCircle className="spin" size={35} /> : <Fuel size={35} />}<strong>{fuelEvidenceBusy ? "증빙 이미지를 변환하고 있습니다" : "주유비 산정 증빙을 추가하세요"}</strong><span>{fuelEvidenceBusy ? "잠시만 기다려 주세요." : "첫 주유비 지출 앞에 배치됩니다."}</span><div className="attachment-placeholder-actions"><button className="button secondary" onClick={addFuelEvidence} disabled={!project.projectDirectory || fuelEvidenceBusy}>{fuelEvidenceBusy ? <LoaderCircle className="spin" size={17} /> : <FileImage size={17} />} {fuelEvidenceBusy ? "변환 중" : "온라인 파일 선택"}</button><button className={`button secondary clipboard-arm-button ${fuelPasteArmed ? "active" : ""}`} aria-pressed={fuelPasteArmed} onClick={() => { const next = !fuelPasteArmed; setFuelPasteArmed(next); setFuelPasteStatus(next ? "이제 ⌘V / Ctrl+V를 눌러 이미지를 붙여넣으세요." : "붙여넣기 대기를 취소했습니다."); }} disabled={!project.projectDirectory || fuelEvidenceBusy}><ClipboardPaste size={17} /> {fuelPasteArmed ? "붙여넣기 대기 중" : "클립보드 붙여넣기"}</button><button className="button secondary" onClick={addFuelOfflineHolder} disabled={fuelEvidenceBusy}><ReceiptText size={17} /> 오프라인 부착칸</button></div>{fuelPasteStatus && <small className={fuelPasteArmed || fuelEvidenceBusy ? "paste-status active" : "paste-status"} role="status" aria-live="polite">{fuelPasteStatus}</small>}{!project.projectDirectory && <small>온라인 파일은 프로젝트를 먼저 저장해야 첨부할 수 있습니다.</small>}</div></div></div></div>}
       {receiptPages.map((placements, pageIndex) => <div className="receipt-page-zoom-frame" style={receiptPageFrameStyle} key={`receipt-page-${pageIndex}`}><div className="receipt-page-zoom-content" style={receiptPageContentStyle}><article className="receipt-sheet receipt-flow-sheet" style={{ "--receipt-side-margin": `${receiptBookSideMarginMm}mm` } as React.CSSProperties}>
         <ReceiptHeader project={project} />
-        <div className="receipt-flow-canvas"><div className="receipt-placement-guide no-print" aria-hidden="true"><span title="사선은 좌우 여백, 옅은 회색 실선은 영수증의 실제 크기입니다."><strong>영수증 배치 영역</strong><small>{receiptFlowWidthMm} × 262mm · A4 좌우 각 {receiptBookSideMarginMm}mm 여백 제외</small></span></div>{placements.map((placement) => <ReceiptTile key={placement.item.id} project={project} placement={placement} selected={placement.item.attachment?.id === selectedAttachmentId || placement.item.offlineHolder?.id === selectedOfflineHolderId} cropMode={placement.item.attachment?.id === croppingAttachmentId} onSelectAttachment={selectAttachment} onSelectOfflineHolder={selectOfflineHolder} onAspectRatio={registerAspectRatio} onPointerDown={startDrag} onPointerMove={moveDrag} onResizeStart={startResize} onResizeMove={moveResize} onPointerUp={finishPointerEdit} />)}</div>
+        <div className="receipt-flow-canvas"><div className="receipt-placement-guide no-print" aria-hidden="true"><span title="사선은 좌우 여백, 옅은 회색 실선은 영수증의 실제 크기입니다."><strong>영수증 배치 영역</strong><small>{receiptFlowWidthMm} × 262mm</small></span></div>{placements.map((placement) => <ReceiptTile key={placement.item.id} project={project} placement={placement} selected={placement.item.attachment?.id === selectedAttachmentId || placement.item.offlineHolder?.id === selectedOfflineHolderId} cropMode={placement.item.attachment?.id === croppingAttachmentId} onSelectAttachment={selectAttachment} onSelectOfflineHolder={selectOfflineHolder} onAspectRatio={registerAspectRatio} onPointerDown={startDrag} onPointerMove={moveDrag} onResizeStart={startResize} onResizeMove={moveResize} onPointerUp={finishPointerEdit} />)}</div>
         <div className="receipt-page-count no-print">{pageIndex + 1} / {receiptPages.length}</div>
       </article></div></div>)}
       </div>
@@ -1163,7 +1245,6 @@ function ReceiptBookView({ project, updateProject, onEditExpense, exportFormat, 
               <label><DeferredNumberInput ariaLabel="영수증철 한쪽 좌우 여백 직접 입력" value={receiptBookSideMarginMm} min={MIN_RECEIPT_BOOK_SIDE_MARGIN_MM} max={MAX_RECEIPT_BOOK_SIDE_MARGIN_MM} step={1} onCommit={(receiptBookSideMarginMm) => updateProject((current) => ({ ...current, receiptBookSideMarginMm }))} /><span>mm</span></label>
               <button type="button" onClick={() => updateProject((current) => ({ ...current, receiptBookSideMarginMm: DEFAULT_RECEIPT_BOOK_SIDE_MARGIN_MM }))} disabled={receiptBookSideMarginMm === DEFAULT_RECEIPT_BOOK_SIDE_MARGIN_MM}>기본</button>
             </div>
-            <small>한쪽 기준 · 기본 10mm</small>
           </div>
           <span className="receipt-floating-divider" aria-hidden="true" />
           <button className="button secondary receipt-preview-button" onClick={() => { clearSelection(); setPreviewFormat(exportFormat); }} disabled={outputBusy !== null || project.expenses.length === 0}><Eye size={17} /> 미리보기</button>
@@ -1171,7 +1252,7 @@ function ReceiptBookView({ project, updateProject, onEditExpense, exportFormat, 
         </div>
       </div>
     </div>}
-    {project.expenses.length === 0 && <div className="panel empty-state"><ReceiptText size={40} /><strong>영수증철에 배치할 내역이 없습니다</strong><span>지출을 등록하면 순서대로 출력 페이지가 만들어집니다.</span></div>}
+    {project.expenses.length === 0 && <div className="panel empty-state"><ReceiptText size={40} /><strong>배치할 지출이 없습니다</strong></div>}
     {previewFormat && <ReceiptBookPreviewModal project={project} format={previewFormat} onClose={() => setPreviewFormat(null)} />}
   </section>;
 }
@@ -1197,13 +1278,13 @@ function ReceiptBookPreviewModal({ project, format, onClose }: { project: Projec
   const formatName = format === "pdf" ? "PDF" : "Word";
   return <DialogSurface className="receipt-preview-backdrop no-print" label={`${formatName} 영수증철 미리보기`} onClose={onClose}>
     <div className="receipt-preview-modal">
-      <div className="receipt-preview-header"><div><Eye size={20} /><span><strong>{formatName} 영수증철 미리보기</strong><small>{format === "docx" ? "Word에서는 헤더가 텍스트로, 영수증과 실물 부착 영역이 각각 개별 그림 개체로 저장됩니다." : "저장될 PDF의 페이지 구성과 배치를 보여줍니다."}</small></span></div><button className="icon-button" aria-label="영수증철 미리보기 닫기" onClick={onClose}><X size={19} /></button></div>
+      <div className="receipt-preview-header"><div><Eye size={20} /><span><strong>{formatName} 영수증철 미리보기</strong>{format === "docx" && <small>제목은 텍스트, 영수증은 개별 그림으로 저장됩니다.</small>}</span></div><button className="icon-button" aria-label="영수증철 미리보기 닫기" onClick={onClose}><X size={19} /></button></div>
       <div className="receipt-preview-body">{preview.loading
-        ? <div className="receipt-preview-status"><LoaderCircle className="spin" size={28} /><strong>내보내기 화면을 만드는 중입니다</strong></div>
+        ? <div className="receipt-preview-status"><LoaderCircle className="spin" size={28} /><strong>미리보기 만드는 중</strong></div>
         : preview.error
           ? <div className="receipt-preview-status error"><AlertCircle size={28} /><strong>{preview.error}</strong></div>
           : preview.pages.map((source, index) => <figure className="receipt-preview-page" key={`${format}-${index}`}><img src={source} alt={`${formatName} 미리보기 ${index + 1}쪽`} /><figcaption>{index + 1} / {preview.pages.length}</figcaption></figure>)}</div>
-      <div className="receipt-preview-footer"><span>편집용 임시 워터마크와 실물 부착 영역의 cm 표시는 실제 내보내기 파일에 포함되지 않습니다.</span><button className="button primary" onClick={onClose}>편집으로 돌아가기</button></div>
+      <div className="receipt-preview-footer"><span>번호 라벨과 치수는 저장 파일에 들어가지 않습니다.</span><button className="button primary" onClick={onClose}>닫기</button></div>
     </div>
   </DialogSurface>;
 }
@@ -1247,17 +1328,13 @@ function ReceiptTile({ project, placement, selected, cropMode, onSelectAttachmen
   return <section className={`receipt-tile receipt-flow-item ${selected ? "selected" : ""} ${cropMode ? "crop-mode" : ""} ${offlineHolder ? "offline" : "online"}`} style={{ left: `${placement.xMm}mm`, top: `${placement.yMm}mm`, width: `${placement.widthMm}mm`, height: `${placement.heightMm}mm` }}>
     {cropMode && attachment && <PrintableAttachment project={project} attachment={attachment} alt="자르기 중인 원본 그림" frameWidthMm={placement.widthMm} frameHeightMm={placement.heightMm} ghost />}
     <div className="receipt-tile-body" onPointerDown={(event) => attachment && onPointerDown(event, attachment.id)} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp} onClick={() => attachment ? onSelectAttachment(attachment.id) : offlineHolder && onSelectOfflineHolder(offlineHolder.id)}>
-      {(attachment || offlineHolder) && <div className="receipt-screen-tag no-print" style={watermarkStyle}><strong>{watermarkLabel}</strong><small>이 라벨은 내보낸 PDF·Word에는 포함되지 않습니다</small></div>}
+      {(attachment || offlineHolder) && <div className="receipt-screen-tag no-print" style={watermarkStyle}><strong>{watermarkLabel}</strong></div>}
       {offlineHolder && offlineInsetGuideWidthMm > 0 && offlineInsetGuideHeightMm > 0 && <svg className="offline-inset-guide" aria-hidden="true" style={{ left: "10mm", top: "10mm", width: `${offlineInsetGuideWidthMm}mm`, height: `${offlineInsetGuideHeightMm}mm` }} viewBox={`0 0 ${offlineInsetGuideWidthMm} ${offlineInsetGuideHeightMm}`} preserveAspectRatio="none"><rect stroke={OFFLINE_INSET_GUIDE_COLOR} x="0.3" y="0.3" width={Math.max(0, offlineInsetGuideWidthMm - 0.6)} height={Math.max(0, offlineInsetGuideHeightMm - 0.6)} /></svg>}
       {offlineHolder && <span className="offline-holder-dimensions no-print" style={holderDimensionsStyle}>{holderDimensionsLabel}</span>}
       {offlineHolder && <div className={`offline-holder-guide no-print ${compactOfflineGuide ? "compact" : ""}`} style={holderGuideStyle}>
         <AlertCircle size={compactOfflineGuide ? 12 : 16} />
         <span>
-          <strong>{compactOfflineGuide ? "실물 크기에 맞추세요" : `실제 ${offlineGuideItemName} 크기에 최대한 맞추세요`}</strong>
-          <small>{compactOfflineGuide
-            ? "접지 말고 1-2, 1-3 추가"
-            : <><span>{`큰 ${offlineGuideItemName}은 접지 말고 잘라 붙이세요`}</span><span>{`조각 수만큼 ${offlineGuideItemName} 추가 (1-1, 1-2…)`}</span></>}
-          </small>
+          <strong>{compactOfflineGuide ? "실물 크기에 맞추세요" : `실제 ${offlineGuideItemName} 크기에 맞추세요`}</strong>
         </span>
       </div>}
       {offlineHolder
@@ -1326,23 +1403,61 @@ function useAttachmentPreviewSource(project: ProjectData, attachment: Attachment
 function SettlementView({ project, summaries, updateProject }: { project: ProjectData; summaries: ReturnType<typeof settlementSummaries>; updateProject: (updater: (project: ProjectData) => ProjectData) => void }) {
   const outstanding = summaries.reduce((sum, item) => sum + item.outstandingAmount, 0);
   const settled = summaries.reduce((sum, item) => sum + item.settledAmount, 0);
-  return <section className="page"><PageHeading eyebrow="INTERNAL SETTLEMENT" title="개인 정산" />
-    {summaries.length > 0 && <div className="metric-grid settlement-metrics"><Metric icon={Users} tone="navy" label="정산 대상자" value={`${summaries.length}명`} sub="개인 선결제자" /><Metric icon={CircleDollarSign} tone="orange" label="정산할 금액" value={money(outstanding)} sub="아직 지급하지 않은 금액" /><Metric icon={BadgeCheck} tone="green" label="정산 완료" value={money(settled)} sub="검산에 반영된 완료액" /></div>}
-    <div className="panel settlement-list"><div className="panel-heading"><div><span className="eyebrow">PEOPLE</span><h2>사람별 정산 현황</h2></div></div>{summaries.map((summary) => <div className="settlement-person" key={summary.personId}><div className="person-avatar">{summary.personName.slice(0, 1)}</div><div className="person-main"><strong>{summary.personName}</strong><span>{summary.expenseCount}건 · 선결제 {money(summary.paidPersonally)}</span></div><div className="settlement-progress"><div><i style={{ width: `${summary.targetAmount ? Math.min(100, summary.settledAmount / summary.targetAmount * 100) : 0}%` }} /></div><span>{money(summary.settledAmount)} / {money(summary.targetAmount)}</span></div><strong className="outstanding">남음 {money(summary.outstandingAmount)}</strong><button className="button secondary" onClick={() => updateProject((current) => ({ ...current, expenses: current.expenses.map((expense) => expense.payerId === summary.personId && expense.paymentSource === "personal" ? { ...expense, settledAmount: expense.settlementTargetAmount, settledAt: new Date().toISOString().slice(0, 10) } : expense) }))}>전액 정산</button></div>)}{summaries.length === 0 && <div className="empty-state"><Users size={34} /><strong>개인 선결제 내역이 없습니다</strong><span>지출 등록 시 결제자를 지정하면 사람별로 합산됩니다.</span></div>}</div>
-    <div className="privacy-note"><BadgeCheck size={17} /><div><strong>개인 정산 합계와 선결제 지출 합계를 자동으로 대조합니다.</strong><span>결제자 이름, 은행 메모, 정산 상태는 .barun 프로젝트 내부에만 저장됩니다.</span></div></div>
+  return <section className="page settlement-page">
+    {summaries.length > 0 && <dl className="settlement-figures">
+      <div className={outstanding > 0 ? "due" : "done"}><dt>정산할 금액</dt><dd>{money(outstanding)}</dd></div>
+      <div><dt>정산 완료</dt><dd>{money(settled)}</dd></div>
+      <div><dt>정산 대상자</dt><dd>{summaries.length}명</dd></div>
+    </dl>}
+    {summaries.length > 0 && <table className="settlement-table">
+      <thead><tr><th>이름</th><th className="numeric">선결제</th><th className="numeric">돌려준 / 돌려줄 금액</th><th className="numeric">남은 금액</th><th /></tr></thead>
+      <tbody>{summaries.map((summary) => {
+        const bankMemo = project.people.find((person) => person.id === summary.personId)?.bankMemo.trim();
+        return <tr key={summary.personId}>
+          <td className="name"><strong>{summary.personName}</strong>{bankMemo && <span>{bankMemo}</span>}</td>
+          <td className="numeric paid">{money(summary.paidPersonally)}<span>{summary.expenseCount}건</span></td>
+          <td className="numeric progress">{money(summary.settledAmount)} / {money(summary.targetAmount)}<span className="progress-track" aria-hidden="true"><i style={{ width: `${summary.targetAmount ? Math.min(100, summary.settledAmount / summary.targetAmount * 100) : 0}%` }} /></span></td>
+          <td className={`numeric outstanding${summary.outstandingAmount > 0 ? "" : " done"}`}><strong>{money(summary.outstandingAmount)}</strong>{summary.outstandingAmount === 0 && summary.targetAmount > 0 && <span><Check size={14} /> 완료</span>}</td>
+          <td className="actions"><button className="button" onClick={() => updateProject((current) => ({ ...current, expenses: current.expenses.map((expense) => expense.payerId === summary.personId && expense.paymentSource === "personal" ? { ...expense, settledAmount: expense.settlementTargetAmount, settledAt: new Date().toISOString().slice(0, 10) } : expense) }))}>전액 정산</button></td>
+        </tr>;
+      })}</tbody>
+    </table>}
+    {summaries.length === 0 && <div className="empty-state"><strong>개인 선결제 내역이 없습니다</strong><span>지출의 결제자를 지정하면 표시됩니다.</span></div>}
+    <div className="privacy-note">이름, 계좌, 정산 상태는 제출 파일에 들어가지 않습니다.</div>
   </section>;
 }
 
 function SettingsView({ project, projectFilePath, updateProject }: { project: ProjectData; projectFilePath?: string; updateProject: (updater: (project: ProjectData) => ProjectData) => void }) {
   const meta = project.meta;
   const setMeta = (key: keyof ProjectData["meta"], value: string | number) => updateProject((current) => ({ ...current, meta: { ...current.meta, [key]: value } }));
-  return <section className="page"><PageHeading eyebrow="PROJECT SETTINGS" title="프로젝트 설정" />
-    <div className="settings-grid"><div className="panel form-panel"><div className="panel-heading"><div><span className="eyebrow">BASIC INFO</span><h2>팀 기본 정보</h2></div></div><div className="field-grid"><label className="field full accounting-region-setting"><span>회계 구분</span><select value={projectAccountingRegion(project)} onChange={(event) => setMeta("accountingRegion", event.currentTarget.value)}><option value="domestic">국내 회계</option><option value="overseas">해외 회계</option></select><small>해외 회계를 선택하면 루피·엔 지출을 사용할 수 있습니다. 실제 사용한 통화의 공통 환율은 회계 입력·검토에서 통화별로 한 번만 입력하며, Excel과 영수증철 제목은 ‘해외’로 표시됩니다.</small></label><Field label="공동체" value={meta.community} onChange={(value) => setMeta("community", value)} /><Field label="그룹" value={meta.groupName} onChange={(value) => setMeta("groupName", value)} /><Field label="팀 이름" value={meta.teamName} onChange={(value) => setMeta("teamName", value)} /><Field label="사역지" value={meta.destination} onChange={(value) => setMeta("destination", value)} /><Field label="출발일" type="date" value={meta.startDate} onChange={(value) => setMeta("startDate", value)} /><Field label="도착일" type="date" value={meta.endDate} onChange={(value) => setMeta("endDate", value)} /><Field label="인원" type="number" value={String(meta.headcount)} onChange={(value) => setMeta("headcount", Number(value))} /><Field label="제출일" type="date" value={meta.submissionDate} onChange={(value) => setMeta("submissionDate", value)} /></div><details className="disclosure settings-details"><summary>제출용 담당자 · 연락처</summary><div className="field-grid"><Field label="담당 교역자" value={meta.pastorName} onChange={(value) => setMeta("pastorName", value)} /><Field label="팀장" value={meta.leaderName} onChange={(value) => setMeta("leaderName", value)} /><Field label="팀장 연락처" value={meta.leaderPhone} onChange={(value) => setMeta("leaderPhone", value)} /><Field label="회계" value={meta.accountantName} onChange={(value) => setMeta("accountantName", value)} /><Field label="회계 연락처" value={meta.accountantPhone} onChange={(value) => setMeta("accountantPhone", value)} /></div></details></div>
-      <div className="settings-side"><div className="panel folder-panel"><FileArchive size={25} /><div><span>아웃리치 회계 프로젝트 보관</span><strong>{projectFilePath || (!isTauri() ? "이 브라우저에 자동 복구 · .barun으로 백업 가능" : "아직 저장하지 않음")}</strong></div></div></div>
-    </div>
-    <div className="settings-bottom-grid settings-bottom-single">
-      <details className="panel people-panel disclosure"><summary>정산 이름 관리 · {project.people.length}명</summary><p>지출에서 ‘개인이 먼저 결제’를 선택하고 이름을 입력하면 여기에 자동으로 추가됩니다. 이 화면에서는 이름과 계좌 메모를 고칠 수 있습니다.</p><div className="people-rows">{project.people.map((person) => <div className="person-edit-row" key={person.id}><div className="person-avatar">{person.name.slice(0, 1) || "?"}</div><input value={person.name} onChange={(event) => updateProject((current) => ({ ...current, people: current.people.map((item) => item.id === person.id ? { ...item, name: event.target.value } : item) }))} placeholder="이름" /><input value={person.bankMemo} onChange={(event) => updateProject((current) => ({ ...current, people: current.people.map((item) => item.id === person.id ? { ...item, bankMemo: event.target.value } : item) }))} placeholder="은행·계좌 메모 (선택)" /><button className="icon-button" aria-label="정산 대상자 삭제" onClick={() => updateProject((current) => ({ ...current, people: current.people.filter((item) => item.id !== person.id), expenses: current.expenses.map((expense) => expense.payerId === person.id ? { ...expense, payerId: undefined } : expense) }))}><Trash2 size={15} /></button></div>)}{project.people.length === 0 && <div className="empty-state small"><Users size={28} /><strong>아직 개인 선결제자가 없습니다</strong><span>미리 등록하지 않아도 됩니다. 지출 입력 중 이름을 바로 적어 주세요.</span></div>}</div></details>
-    </div>
+  return <section className="page settings-page">
+    <section className="form-section"><h2>회계 구분</h2><div className="field-grid">
+      <label className="field full accounting-region-setting"><select aria-label="회계 구분" value={projectAccountingRegion(project)} onChange={(event) => setMeta("accountingRegion", event.currentTarget.value)}><option value="domestic">국내 회계</option><option value="overseas">해외 회계</option></select><small>해외 회계에서는 루피·엔 지출을 입력할 수 있습니다.</small></label>
+    </div></section>
+    <section className="form-section"><h2>팀</h2><div className="field-grid">
+        <Field label="공동체" value={meta.community} onChange={(value) => setMeta("community", value)} />
+        <Field label="그룹" value={meta.groupName} onChange={(value) => setMeta("groupName", value)} />
+        <Field label="팀 이름" value={meta.teamName} onChange={(value) => setMeta("teamName", value)} />
+        <Field label="사역지" value={meta.destination} onChange={(value) => setMeta("destination", value)} />
+    </div></section>
+    <section className="form-section"><h2>일정과 인원</h2><div className="field-grid">
+        <Field label="출발일" type="date" value={meta.startDate} onChange={(value) => setMeta("startDate", value)} />
+        <Field label="도착일" type="date" value={meta.endDate} onChange={(value) => setMeta("endDate", value)} />
+        <Field label="인원" type="number" value={String(meta.headcount)} onChange={(value) => setMeta("headcount", Number(value))} />
+        <Field label="제출일" type="date" value={meta.submissionDate} onChange={(value) => setMeta("submissionDate", value)} />
+    </div></section>
+    <details className="form-section disclosure"><summary>제출용 담당자 · 연락처</summary><div className="field-grid">
+        <Field label="담당 교역자" value={meta.pastorName} onChange={(value) => setMeta("pastorName", value)} />
+        <span className="field-gap" aria-hidden="true" />
+        <Field label="팀장" value={meta.leaderName} onChange={(value) => setMeta("leaderName", value)} />
+        <Field label="팀장 연락처" value={meta.leaderPhone} onChange={(value) => setMeta("leaderPhone", value)} />
+        <Field label="회계" value={meta.accountantName} onChange={(value) => setMeta("accountantName", value)} />
+        <Field label="회계 연락처" value={meta.accountantPhone} onChange={(value) => setMeta("accountantPhone", value)} />
+    </div></details>
+    <details className="form-section people-panel disclosure"><summary>정산 이름 관리 · {project.people.length}명</summary><div>
+      <div className="people-rows">{project.people.map((person) => <div className="person-edit-row" key={person.id}><input value={person.name} onChange={(event) => updateProject((current) => ({ ...current, people: current.people.map((item) => item.id === person.id ? { ...item, name: event.target.value } : item) }))} placeholder="이름" /><input value={person.bankMemo} onChange={(event) => updateProject((current) => ({ ...current, people: current.people.map((item) => item.id === person.id ? { ...item, bankMemo: event.target.value } : item) }))} placeholder="은행·계좌 메모 (선택)" /><button className="icon-button" aria-label="정산 대상자 삭제" onClick={() => updateProject((current) => ({ ...current, people: current.people.filter((item) => item.id !== person.id), expenses: current.expenses.map((expense) => expense.payerId === person.id ? { ...expense, payerId: undefined } : expense) }))}><Trash2 size={15} /></button></div>)}{project.people.length === 0 && <div className="empty-state compact"><strong>개인 선결제자가 없습니다</strong><span>지출에 이름을 적으면 자동으로 추가됩니다.</span></div>}</div>
+    </div></details>
+    <section className="form-section storage"><h2>저장 위치</h2><p>{projectFilePath || (!isTauri() ? "이 브라우저. 다른 기기로 옮기려면 .barun으로 백업하세요." : "아직 저장하지 않음")}</p></section>
   </section>;
 }
 
@@ -1616,39 +1731,39 @@ function ExpenseEditor({ project, expense, updateProject, onToast, onClose, onSa
           </div>
           <div className="drawer-body" key={editorSection}>
             {editorSection === "entry" && <>
-    <div className="field-grid editor-grid"><label className="field"><span>항목</span><select value={draft.category} onChange={(event) => update("category", event.target.value as CategoryId)}>{CATEGORY_DEFINITIONS.map((category) => <option key={category.id} value={category.id}>{category.number}. {category.label}</option>)}</select></label><Field label="날짜" type="date" value={draft.date} onChange={(value) => update("date", value)} /><div className="field full expense-content-field"><label htmlFor="expense-content">내용</label><textarea id="expense-content" value={draft.content} onChange={(event) => { setContentEdited(true); update("content", event.target.value); }} placeholder="지출 목적과 품목·규격·수량을 자세히 적으세요" /><small>어디에 왜 썼는지, 필요한 경우 품목·규격·수량·대상까지 한 칸에 자세히 적으세요.</small><details className="expense-content-examples disclosure"><summary>작성 예시 · {contentExamples[0]}</summary><ol>{contentExamples.map((example, index) => <li key={example}><span>{index + 1}</span><code>{example}</code></li>)}</ol></details><small>항목명은 Excel 저장 시 자동으로 붙습니다. 식사 인원은 아래에 따로 입력하면 내용 맨 뒤에 ‘총 9명’ 형식으로 붙습니다.</small></div><ExpenseAmountField project={project} expense={draft} onAmountChange={(value) => update("amount", value)} onCurrencyChange={(currency) => setDraft((current) => ({ ...current, currency, exchangeRateToKrw: undefined, settlementTargetMode: "auto" }))} full={draft.category !== "meals" && draft.category !== "transport"} />{draft.category === "meals" && <Field label="식사 인원" type="number" value={String(draft.mealHeadcount || "")} onChange={(value) => update("mealHeadcount", Number(value))} />}{draft.category === "transport" && <label className="check-field"><input type="checkbox" checked={draft.isFuel} onChange={(event) => update("isFuel", event.target.checked)} /><Fuel size={17} /><span><strong>주유비 지출</strong><small>영수증 항목에서 산정 증빙을 추가하세요.</small></span></label>}<label className="field full note-field"><span>비고</span><textarea value={draft.note} onChange={(event) => setDraft((current) => ({ ...current, note: event.target.value, noteMode: "manual" }))} placeholder="공식 금전출납부 비고란에 표시할 내용만" />{draft.category === "teamMinistry" && draft.id === firstTeamMinistryId && <button type="button" className="note-auto-button" onClick={() => setDraft((current) => ({ ...current, note: automaticTeamMinistryNote, noteMode: "auto" }))}><RotateCcw size={13} /> 지원금·회비 비고 자동 작성</button>}</label></div>
-    {draft.category === "teamMinistry" && <div className="support-allocation-field selected automatic"><span className="support-allocation-check"><Check size={14} /></span><CircleDollarSign size={20} /><span><strong>팀별사역지원금 사용액으로 자동 계산</strong><small>지원금보다 남은 금액은 환입하고, 초과분은 팀회비 충당액으로 자동 계산합니다.</small></span></div>}
+    <div className="field-grid editor-grid"><label className="field"><span>항목</span><select value={draft.category} onChange={(event) => update("category", event.target.value as CategoryId)}>{CATEGORY_DEFINITIONS.map((category) => <option key={category.id} value={category.id}>{category.number}. {category.label}</option>)}</select></label><Field label="날짜" type="date" value={draft.date} onChange={(value) => update("date", value)} /><ExpenseAmountField project={project} expense={draft} onAmountChange={(value) => update("amount", value)} onCurrencyChange={(currency) => setDraft((current) => ({ ...current, currency, exchangeRateToKrw: undefined, settlementTargetMode: "auto" }))} /><div className="field full expense-content-field"><label htmlFor="expense-content">내용</label><textarea id="expense-content" value={draft.content} onChange={(event) => { setContentEdited(true); update("content", event.target.value); }} placeholder="지출 목적, 품목·규격·수량, 대상" /><details className="expense-content-examples disclosure"><summary>작성 예시 · {contentExamples[0]}</summary><ol>{contentExamples.map((example, index) => <li key={example}><span>{index + 1}</span><code>{example}</code></li>)}</ol></details><small>항목명{draft.category === "meals" && "과 식사 인원"}은 Excel에 자동으로 붙습니다.</small></div>{draft.category === "meals" && <Field label="식사 인원" type="number" value={String(draft.mealHeadcount || "")} onChange={(value) => update("mealHeadcount", Number(value))} />}{draft.category === "transport" && <label className="check-field"><input type="checkbox" checked={draft.isFuel} onChange={(event) => update("isFuel", event.target.checked)} /><Fuel size={17} /><span><strong>주유비 지출</strong><small>산정 증빙 필요</small></span></label>}<label className="field full note-field"><span>비고</span><textarea value={draft.note} onChange={(event) => setDraft((current) => ({ ...current, note: event.target.value, noteMode: "manual" }))} placeholder="금전출납부 비고란에 표시됩니다" />{draft.category === "teamMinistry" && draft.id === firstTeamMinistryId && <button type="button" className="note-auto-button" onClick={() => setDraft((current) => ({ ...current, note: automaticTeamMinistryNote, noteMode: "auto" }))}><RotateCcw size={13} /> 지원금·회비 비고 자동 작성</button>}</label></div>
+    {draft.category === "teamMinistry" && <div className="support-allocation-field selected automatic"><span className="support-allocation-check"><Check size={14} /></span><span><strong>팀별사역지원금 사용액으로 자동 계산</strong><small>남으면 환입, 넘으면 팀회비로 충당합니다.</small></span></div>}
     </>}
     {editorSection === "receipt" && <>
     {draft.category === "transport" && draft.isFuel && <div className={`fuel-evidence-panel ${clipboardTarget === "fuel" ? "paste-waiting" : ""} ${fuelAttachmentBusy ? "processing" : ""}`} aria-busy={fuelAttachmentBusy}>
-      <div className="fuel-evidence-heading"><div>{fuelAttachmentBusy ? <LoaderCircle className="spin" size={19} /> : <Fuel size={19} />}<span><strong>{fuelAttachmentBusy ? "증빙 이미지를 변환하고 있습니다" : "공통 주유비 산정 증빙"}</strong><small>{fuelAttachmentBusy ? "HEIF·PDF 파일을 편집 가능한 이미지로 바꾸는 중입니다. 잠시만 기다려 주세요." : "날짜가 더 빠른 일반 교통비 뒤, 첫 주유비 지출 바로 앞에 배치됩니다. 파일을 고르거나 붙여넣기 버튼을 누른 뒤 ⌘V / Ctrl+V를 누르세요."}</small></span></div><div className="fuel-evidence-actions"><button type="button" className="button secondary" onClick={addFuelEvidence} disabled={!project.projectDirectory || attachmentProcessingTarget !== null}>{fuelAttachmentBusy ? <LoaderCircle className="spin" size={15} /> : <FileImage size={15} />} {fuelAttachmentBusy ? "변환 중" : "온라인 파일"}</button><button type="button" className={`button secondary clipboard-arm-button ${clipboardTarget === "fuel" ? "active" : ""}`} aria-pressed={clipboardTarget === "fuel"} onClick={() => armClipboardPaste("fuel")} disabled={!project.projectDirectory || attachmentProcessingTarget !== null}><ClipboardPaste size={15} /> {clipboardTarget === "fuel" ? "붙여넣기 대기 중" : "클립보드"}</button><button type="button" className="button secondary" onClick={addFuelOfflineHolder} disabled={attachmentProcessingTarget !== null}><ReceiptText size={15} /> 오프라인 칸</button></div></div>
+      <div className="fuel-evidence-heading"><div>{fuelAttachmentBusy ? <LoaderCircle className="spin" size={19} /> : <Fuel size={19} />}<span><strong>{fuelAttachmentBusy ? "증빙 이미지를 변환하고 있습니다" : "공통 주유비 산정 증빙"}</strong><small>{fuelAttachmentBusy ? "잠시만 기다려 주세요." : "첫 주유비 지출 앞에 배치됩니다."}</small></span></div><div className="fuel-evidence-actions"><button type="button" className="button secondary" onClick={addFuelEvidence} disabled={!project.projectDirectory || attachmentProcessingTarget !== null}>{fuelAttachmentBusy ? <LoaderCircle className="spin" size={15} /> : <FileImage size={15} />} {fuelAttachmentBusy ? "변환 중" : "온라인 파일"}</button><button type="button" className={`button secondary clipboard-arm-button ${clipboardTarget === "fuel" ? "active" : ""}`} aria-pressed={clipboardTarget === "fuel"} onClick={() => armClipboardPaste("fuel")} disabled={!project.projectDirectory || attachmentProcessingTarget !== null}><ClipboardPaste size={15} /> {clipboardTarget === "fuel" ? "붙여넣기 대기 중" : "클립보드"}</button><button type="button" className="button secondary" onClick={addFuelOfflineHolder} disabled={attachmentProcessingTarget !== null}><ReceiptText size={15} /> 오프라인 칸</button></div></div>
       {fuelAttachmentBusy && <div className="attachment-processing-message" role="status" aria-live="polite"><LoaderCircle className="spin" size={16} /><span><strong>파일을 처리하는 중입니다</strong><small>완료되면 목록에 자동으로 나타납니다.</small></span></div>}
       {clipboardTarget === "fuel" && <div className="clipboard-waiting-message"><ClipboardPaste size={15} /><span><strong>공통 주유비 증빙에 붙여넣습니다</strong><small>이제 ⌘V / Ctrl+V를 누르세요. 한 장을 붙이면 대기 상태가 자동으로 끝납니다.</small></span></div>}
       {(fuelEvidence?.attachments.length ?? 0) > 0 && <div className="fuel-evidence-subheading">온라인 산정 자료 {fuelEvidence!.attachments.length}개</div>}
       {fuelEvidence?.attachments.map((attachment, index) => <div className="fuel-evidence-row" key={attachment.id}><span>{index + 1}</span><button type="button" className="attachment-preview-trigger" onClick={() => setPreviewAttachment(attachment)} title="클릭하여 확대 보기">{attachment.originalName}</button><button type="button" className="icon-button" aria-label="온라인 주유비 산정 증빙 삭제" onClick={() => removeFuelEvidence(attachment.id)}><X size={14} /></button></div>)}
       {(fuelEvidence?.offlineHolders?.length ?? 0) > 0 && <div className="fuel-evidence-subheading">오프라인 부착칸 {fuelEvidence!.offlineHolders!.length}개</div>}
       {fuelEvidence?.offlineHolders?.map((holder, index) => <div className="offline-holder-row fuel-offline-holder-row" key={holder.id}><span className="holder-index">{index + 1}</span><strong>산정 자료 {index + 1}</strong><label><span>가로</span><MeasurementInput ariaLabel={`산정 자료 ${index + 1} 가로`} valueMm={holder.widthMm} minMm={32} maxMm={receiptFlowWidthMm} unit={offlineDimensionUnit} onUnitChange={setOfflineDimensionUnit} onCommit={(widthMm) => updateFuelOfflineHolder(holder.id, { widthMm })} /></label><b>×</b><label><span>세로</span><MeasurementInput ariaLabel={`산정 자료 ${index + 1} 세로`} valueMm={holder.heightMm} minMm={20} maxMm={262} unit={offlineDimensionUnit} onUnitChange={setOfflineDimensionUnit} onCommit={(heightMm) => updateFuelOfflineHolder(holder.id, { heightMm })} /></label><button type="button" className="icon-button" aria-label={`오프라인 주유비 산정 증빙 ${index + 1} 삭제`} onClick={() => removeFuelOfflineHolder(holder.id)}><Trash2 size={14} /></button></div>)}
-      {!fuelEvidence?.attachments.length && !fuelEvidence?.offlineHolders?.length && <div className="fuel-evidence-empty"><AlertCircle size={15} /> 온라인 파일을 첨부하거나 오프라인 부착칸을 하나 이상 추가해 주세요. 둘 다 여러 개 사용할 수 있습니다.</div>}
+      {!fuelEvidence?.attachments.length && !fuelEvidence?.offlineHolders?.length && <div className="fuel-evidence-empty"><AlertCircle size={15} /> 파일이나 오프라인 칸을 하나 이상 추가하세요.</div>}
     </div>}
-    <div className="editor-section"><div className="section-title"><div><span>영수증 형태</span><small>실물 원본은 실제 크기와 비슷하게 부착 영역을 만들고, 온라인 영수증은 이미지로 출력합니다.</small></div></div><div className="choice-cards"><button className={draft.receiptMode === "offline-original" ? "selected" : ""} onClick={() => setDraft((current) => ({ ...current, receiptMode: "offline-original", offlineHolders: offlineHoldersForExpense(current), attachments: current.attachments.map((attachment) => ({ ...attachment, kind: "offline-preview" })) }))}><ReceiptText size={22} /><strong>오프라인 실물</strong><span>출력 후 원본 부착</span></button><button className={draft.receiptMode === "online-printable" ? "selected" : ""} onClick={() => setDraft((current) => ({ ...current, receiptMode: "online-printable", attachments: current.attachments.map((attachment, index) => attachment.kind === "offline-preview" ? { ...attachment, kind: index === 0 ? "online-receipt" : "other" } : attachment) }))}><FileImage size={22} /><strong>온라인 자료</strong><span>이미지 함께 출력</span></button></div>{draft.receiptMode === "offline-original" && <><label className="original-confirm"><input type="checkbox" checked={draft.originalConfirmed} onChange={(event) => update("originalConfirmed", event.target.checked)} /><Check size={15} /><span>제출할 실물 영수증 원본을 보관 중입니다.</span></label><div className="offline-holder-setup"><div className="offline-holder-heading"><span><strong>실물 부착칸 {offlineHolders.length}개</strong><small>영수증이 크면 접지 말고, 잘라 붙일 조각 수만큼 영수증 개수를 추가하세요. 같은 영수증은 1-1, 1-2처럼 표시되며 cm 또는 mm를 골라 입력할 수 있습니다.</small></span><button type="button" className="button secondary" onClick={addDraftOfflineHolder}><Plus size={15} /> 영수증 추가</button></div>{offlineHolders.map((holder, index) => <div className="offline-holder-row" key={holder.id}><span className="holder-index">{index + 1}</span><strong>실물 조각 {index + 1}</strong><label><span>가로</span><MeasurementInput ariaLabel={`실물 조각 ${index + 1} 가로`} valueMm={holder.widthMm} minMm={32} maxMm={receiptFlowWidthMm} unit={offlineDimensionUnit} onUnitChange={setOfflineDimensionUnit} onCommit={(widthMm) => updateDraftOfflineHolder(holder.id, { widthMm })} /></label><b>×</b><label><span>세로</span><MeasurementInput ariaLabel={`실물 조각 ${index + 1} 세로`} valueMm={holder.heightMm} minMm={20} maxMm={262} unit={offlineDimensionUnit} onUnitChange={setOfflineDimensionUnit} onCommit={(heightMm) => updateDraftOfflineHolder(holder.id, { heightMm })} /></label><button type="button" className="icon-button" aria-label={`실물 부착칸 ${index + 1} 삭제`} disabled={offlineHolders.length <= 1} onClick={() => removeDraftOfflineHolder(holder.id)}><Trash2 size={14} /></button></div>)}</div></>}
-      {draft.receiptMode === "online-printable" && <><div className={`attachment-box ${clipboardTarget === "receipt" ? "paste-waiting" : ""} ${receiptAttachmentBusy ? "processing" : ""}`} aria-busy={receiptAttachmentBusy}><div>{receiptAttachmentBusy ? <LoaderCircle className="spin" size={23} /> : <ScanLine size={23} />}<span><strong>{receiptAttachmentBusy ? "영수증 이미지를 변환하고 있습니다" : draft.attachments.length ? `${draft.attachments.length}개 첨부됨` : "영수증 사진·PDF·아이폰 HEIF"}</strong><small>{receiptAttachmentBusy ? "HEIF·PDF 파일은 처리 후 목록과 왼쪽 미리보기에 자동으로 나타납니다." : project.projectDirectory ? "파일을 선택하거나 클립보드 버튼을 누른 뒤 이미지를 붙여넣으세요." : "프로젝트를 먼저 저장하면 첨부할 수 있습니다."}</small></span></div><button type="button" className={`button secondary attachment-action-button clipboard-arm-button ${clipboardTarget === "receipt" ? "active" : ""}`} aria-pressed={clipboardTarget === "receipt"} onClick={() => armClipboardPaste("receipt")} disabled={!project.projectDirectory || attachmentProcessingTarget !== null}><ClipboardPaste size={16} /> {clipboardTarget === "receipt" ? "붙여넣기 대기 중 · ⌘V / Ctrl+V" : "클립보드 붙여넣기"}</button><button className="button secondary attachment-action-button" onClick={attach} disabled={!project.projectDirectory || attachmentProcessingTarget !== null}>{receiptAttachmentBusy ? <LoaderCircle className="spin" size={16} /> : <Plus size={16} />} {receiptAttachmentBusy ? "변환 중" : "파일 여러 개 선택"}</button></div>{receiptAttachmentBusy && <div className="attachment-processing-message receipt" role="status" aria-live="polite"><LoaderCircle className="spin" size={16} /><span><strong>파일을 처리하는 중입니다</strong><small>완료될 때까지 이 화면을 그대로 두세요.</small></span></div>}{clipboardTarget === "receipt" && <div className="clipboard-waiting-message receipt"><ClipboardPaste size={15} /><span><strong>이 영수증에 붙여넣습니다</strong><small>이제 ⌘V / Ctrl+V를 누르세요. 한 장을 붙이면 대기 상태가 자동으로 끝납니다.</small></span></div>}{draft.attachments.map((attachment, index) => <div className="attachment-row" key={attachment.id}><span className="attachment-sequence" aria-label={`첨부 순서 ${index + 1}`}>{index + 1}</span><button type="button" className="attachment-preview-trigger" onClick={() => { setInlineAttachmentId(attachment.id); setPreviewAttachment(attachment); }} title="클릭하여 확대 보기"><span className="attachment-file-icon"><FileImage size={15} /></span><span className="attachment-file-copy"><strong>{attachment.originalName}</strong><small>클릭하여 크게 보기</small></span></button><label className="attachment-kind-field"><span>자료 유형</span><select aria-label={`${attachment.originalName} 자료 유형`} value={attachment.kind} onChange={(event) => update("attachments", draft.attachments.map((item) => item.id === attachment.id ? { ...item, kind: event.target.value as Attachment["kind"] } : item))}><option value="online-receipt">영수증</option><option value="card-slip">카드전표</option><option value="transaction-statement">거래명세서</option><option value="order-detail">주문상세</option><option value="insurance-certificate">보험증권</option><option value="transfer-proof">이체확인</option><option value="other">기타</option></select></label><div className="attachment-row-actions"><div className="attachment-order-controls" role="group" aria-label={`${attachment.originalName} 순서 변경`}><button type="button" title="위로 이동" aria-label={`${attachment.originalName} 위로 이동`} disabled={index === 0} onClick={() => moveAttachment(attachment.id, -1)}><ChevronUp size={14} /></button><button type="button" title="아래로 이동" aria-label={`${attachment.originalName} 아래로 이동`} disabled={index === draft.attachments.length - 1} onClick={() => moveAttachment(attachment.id, 1)}><ChevronDown size={14} /></button></div><button type="button" className="attachment-delete-button" title="첨부 삭제" aria-label={`${attachment.originalName} 첨부파일 삭제`} onClick={() => update("attachments", draft.attachments.filter((item) => item.id !== attachment.id))}><Trash2 size={14} /></button></div></div>)}</>}
+    <div className="editor-section"><div className="section-title"><div><span>영수증 형태</span></div></div><div className="choice-cards"><button className={draft.receiptMode === "offline-original" ? "selected" : ""} onClick={() => setDraft((current) => ({ ...current, receiptMode: "offline-original", offlineHolders: offlineHoldersForExpense(current), attachments: current.attachments.map((attachment) => ({ ...attachment, kind: "offline-preview" })) }))}><ReceiptText size={22} /><strong>오프라인 실물</strong><span>출력 후 원본 부착</span></button><button className={draft.receiptMode === "online-printable" ? "selected" : ""} onClick={() => setDraft((current) => ({ ...current, receiptMode: "online-printable", attachments: current.attachments.map((attachment, index) => attachment.kind === "offline-preview" ? { ...attachment, kind: index === 0 ? "online-receipt" : "other" } : attachment) }))}><FileImage size={22} /><strong>온라인 자료</strong><span>이미지 함께 출력</span></button></div>{draft.receiptMode === "offline-original" && <><label className="original-confirm"><input type="checkbox" checked={draft.originalConfirmed} onChange={(event) => update("originalConfirmed", event.target.checked)} /><Check size={15} /><span>제출할 실물 영수증 원본을 보관 중입니다.</span></label><div className="offline-holder-setup"><div className="offline-holder-heading"><span><strong>실물 부착칸 {offlineHolders.length}개</strong><small>큰 영수증은 접지 말고 잘라 조각 수만큼 추가하세요.</small></span><button type="button" className="button secondary" onClick={addDraftOfflineHolder}><Plus size={15} /> 영수증 추가</button></div>{offlineHolders.map((holder, index) => <div className="offline-holder-row" key={holder.id}><span className="holder-index">{index + 1}</span><strong>실물 조각 {index + 1}</strong><label><span>가로</span><MeasurementInput ariaLabel={`실물 조각 ${index + 1} 가로`} valueMm={holder.widthMm} minMm={32} maxMm={receiptFlowWidthMm} unit={offlineDimensionUnit} onUnitChange={setOfflineDimensionUnit} onCommit={(widthMm) => updateDraftOfflineHolder(holder.id, { widthMm })} /></label><b>×</b><label><span>세로</span><MeasurementInput ariaLabel={`실물 조각 ${index + 1} 세로`} valueMm={holder.heightMm} minMm={20} maxMm={262} unit={offlineDimensionUnit} onUnitChange={setOfflineDimensionUnit} onCommit={(heightMm) => updateDraftOfflineHolder(holder.id, { heightMm })} /></label><button type="button" className="icon-button" aria-label={`실물 부착칸 ${index + 1} 삭제`} disabled={offlineHolders.length <= 1} onClick={() => removeDraftOfflineHolder(holder.id)}><Trash2 size={14} /></button></div>)}</div></>}
+      {draft.receiptMode === "online-printable" && <><div className={`attachment-box ${clipboardTarget === "receipt" ? "paste-waiting" : ""} ${receiptAttachmentBusy ? "processing" : ""}`} aria-busy={receiptAttachmentBusy}><div>{receiptAttachmentBusy ? <LoaderCircle className="spin" size={23} /> : <ScanLine size={23} />}<span><strong>{receiptAttachmentBusy ? "영수증 이미지를 변환하고 있습니다" : draft.attachments.length ? `${draft.attachments.length}개 첨부됨` : "영수증 사진·PDF·아이폰 HEIF"}</strong><small>{receiptAttachmentBusy ? "잠시만 기다려 주세요." : project.projectDirectory ? "" : "프로젝트를 먼저 저장하면 첨부할 수 있습니다."}</small></span></div><button type="button" className={`button secondary attachment-action-button clipboard-arm-button ${clipboardTarget === "receipt" ? "active" : ""}`} aria-pressed={clipboardTarget === "receipt"} onClick={() => armClipboardPaste("receipt")} disabled={!project.projectDirectory || attachmentProcessingTarget !== null}><ClipboardPaste size={16} /> {clipboardTarget === "receipt" ? "붙여넣기 대기 중 · ⌘V / Ctrl+V" : "클립보드 붙여넣기"}</button><button className="button secondary attachment-action-button" onClick={attach} disabled={!project.projectDirectory || attachmentProcessingTarget !== null}>{receiptAttachmentBusy ? <LoaderCircle className="spin" size={16} /> : <Plus size={16} />} {receiptAttachmentBusy ? "변환 중" : "파일 여러 개 선택"}</button></div>{receiptAttachmentBusy && <div className="attachment-processing-message receipt" role="status" aria-live="polite"><LoaderCircle className="spin" size={16} /><span><strong>파일을 처리하는 중입니다</strong><small>완료될 때까지 이 화면을 그대로 두세요.</small></span></div>}{clipboardTarget === "receipt" && <div className="clipboard-waiting-message receipt"><ClipboardPaste size={15} /><span><strong>이 영수증에 붙여넣습니다</strong><small>이제 ⌘V / Ctrl+V를 누르세요. 한 장을 붙이면 대기 상태가 자동으로 끝납니다.</small></span></div>}{draft.attachments.map((attachment, index) => <div className="attachment-row" key={attachment.id}><span className="attachment-sequence" aria-label={`첨부 순서 ${index + 1}`}>{index + 1}</span><button type="button" className="attachment-preview-trigger" onClick={() => { setInlineAttachmentId(attachment.id); setPreviewAttachment(attachment); }} title="클릭하여 확대 보기"><span className="attachment-file-icon"><FileImage size={15} /></span><span className="attachment-file-copy"><strong>{attachment.originalName}</strong></span></button><label className="attachment-kind-field"><span>자료 유형</span><select aria-label={`${attachment.originalName} 자료 유형`} value={attachment.kind} onChange={(event) => update("attachments", draft.attachments.map((item) => item.id === attachment.id ? { ...item, kind: event.target.value as Attachment["kind"] } : item))}><option value="online-receipt">영수증</option><option value="card-slip">카드전표</option><option value="transaction-statement">거래명세서</option><option value="order-detail">주문상세</option><option value="insurance-certificate">보험증권</option><option value="transfer-proof">이체확인</option><option value="other">기타</option></select></label><div className="attachment-row-actions"><div className="attachment-order-controls" role="group" aria-label={`${attachment.originalName} 순서 변경`}><button type="button" title="위로 이동" aria-label={`${attachment.originalName} 위로 이동`} disabled={index === 0} onClick={() => moveAttachment(attachment.id, -1)}><ChevronUp size={14} /></button><button type="button" title="아래로 이동" aria-label={`${attachment.originalName} 아래로 이동`} disabled={index === draft.attachments.length - 1} onClick={() => moveAttachment(attachment.id, 1)}><ChevronDown size={14} /></button></div><button type="button" className="attachment-delete-button" title="첨부 삭제" aria-label={`${attachment.originalName} 첨부파일 삭제`} onClick={() => update("attachments", draft.attachments.filter((item) => item.id !== attachment.id))}><Trash2 size={14} /></button></div></div>)}</>}
     </div>
     </>}
-    {editorSection === "payer" && <div className="editor-section internal-section"><div className="section-title"><div><span>누가 결제했나요? <em>앱 내부 전용</em></span><small>기본은 팀비입니다. 팀원이 먼저 냈을 때만 이름을 입력하세요.</small></div></div><div className="choice-cards payment"><button className={draft.paymentSource === "team" ? "selected" : ""} onClick={() => update("paymentSource", "team")}><WalletCards size={20} /><span><strong>팀비로 결제</strong><small>별도 정산 없음</small></span></button><button className={draft.paymentSource === "personal" ? "selected" : ""} onClick={() => update("paymentSource", "personal")}><Users size={20} /><span><strong>개인이 먼저 결제</strong><small>나중에 돌려줄 금액</small></span></button></div>{draft.paymentSource === "personal" && <div className="payer-inline"><label className="field"><span>먼저 결제한 사람</span><input list="known-payers" value={payerName} onChange={(event) => { const name = event.target.value; setPayerName(name); const existing = project.people.find((person) => person.name === name); update("payerId", existing?.id); }} placeholder="이름을 바로 입력하세요" /><datalist id="known-payers">{project.people.filter((person) => person.name.trim()).map((person) => <option value={person.name} key={person.id} />)}</datalist><small>{project.people.some((person) => person.name === payerName) ? "기존 정산 대상자를 선택했습니다." : payerName.trim() ? "새 이름은 내역 반영 시 자동 등록됩니다." : "설정에서 미리 추가할 필요가 없습니다."}</small></label><div className="field-grid settlement-fields"><MoneyField label="돌려줄 금액 (원화)" value={draft.settlementTargetMode === "manual" ? draft.settlementTargetAmount : expenseAmountKrw(draft, commonExchangeRates)} onChange={(value) => setDraft((current) => ({ ...current, settlementTargetAmount: value, settlementTargetMode: "manual" }))} /><MoneyField label="이미 돌려준 금액 (원화)" value={draft.settledAmount} onChange={(value) => update("settledAmount", value)} /></div>{isForeignExpense(draft) && !hasExchangeRateForCurrency(expenseCurrency(draft), commonExchangeRates) && <small className="settlement-rate-hint">이 통화의 공통 환율을 입력하기 전에는 자동 정산액이 0원입니다. 지출 저장 후 회계 입력·검토에서 한 번 입력하세요.</small>}</div>}<div className="internal-caption"><BadgeCheck size={15} /> 이름과 정산 정보는 공식 Excel과 영수증철에 표시되지 않습니다.</div></div>}
+    {editorSection === "payer" && <div className="editor-section internal-section"><div className="section-title"><div><span>누가 결제했나요?</span></div></div><div className="choice-cards payment"><button className={draft.paymentSource === "team" ? "selected" : ""} onClick={() => update("paymentSource", "team")}><WalletCards size={20} /><span><strong>팀비로 결제</strong></span></button><button className={draft.paymentSource === "personal" ? "selected" : ""} onClick={() => update("paymentSource", "personal")}><Users size={20} /><span><strong>개인이 먼저 결제</strong></span></button></div>{draft.paymentSource === "personal" && <div className="payer-inline"><label className="field"><span>먼저 결제한 사람</span><input list="known-payers" value={payerName} onChange={(event) => { const name = event.target.value; setPayerName(name); const existing = project.people.find((person) => person.name === name); update("payerId", existing?.id); }} placeholder="이름" /><datalist id="known-payers">{project.people.filter((person) => person.name.trim()).map((person) => <option value={person.name} key={person.id} />)}</datalist>{payerName.trim() && !project.people.some((person) => person.name === payerName) && <small>새 이름으로 등록됩니다.</small>}</label><div className="field-grid settlement-fields"><MoneyField label="돌려줄 금액 (원화)" value={draft.settlementTargetMode === "manual" ? draft.settlementTargetAmount : expenseAmountKrw(draft, commonExchangeRates)} onChange={(value) => setDraft((current) => ({ ...current, settlementTargetAmount: value, settlementTargetMode: "manual" }))} /><MoneyField label="이미 돌려준 금액 (원화)" value={draft.settledAmount} onChange={(value) => update("settledAmount", value)} /></div>{isForeignExpense(draft) && !hasExchangeRateForCurrency(expenseCurrency(draft), commonExchangeRates) && <small className="settlement-rate-hint">공통 환율을 입력하기 전에는 0원으로 계산됩니다.</small>}</div>}<div className="internal-caption"><BadgeCheck size={15} /> 제출 파일에는 표시되지 않습니다.</div></div>}
     </div></div></div>{feedback && <p role="status" className="editor-feedback">{feedback}</p>}<div className="drawer-footer">
-    <span className="editor-balance">실시간 검산 차액 <strong>{money(liveReconciliation.difference)}</strong></span>
+    <span className={`editor-balance ${liveReconciliation.difference === 0 ? "balanced" : "unbalanced"}`}>차액 <strong>{money(liveReconciliation.difference)}</strong></span>
     <div className="drawer-footer-actions">
       <button className="button ghost" onClick={closeEditor} disabled={submitBusy || Boolean(attachmentProcessingTarget)}>취소</button>
       <div id="expense-save-requirements" className={`expense-save-requirements ${canSubmitExpense ? "complete" : "incomplete"}`} role="status" aria-live="polite">
         {attachmentProcessingTarget || submitBusy ? <LoaderCircle className="spin" size={18} /> : canSaveExpense ? <BadgeCheck size={18} /> : <AlertCircle size={18} />}
-        <span><strong>{submitBusy ? "지출 내역과 첨부 이미지를 저장하고 있습니다" : attachmentProcessingTarget ? "첨부파일을 처리하고 있습니다" : canSaveExpense ? "필수 정보 입력 완료" : "내역 반영 전에 입력해 주세요"}</strong><small>{submitBusy ? "저장이 끝나면 편집창이 자동으로 닫힙니다." : attachmentProcessingTarget ? "완료되면 내역 반영 버튼이 자동으로 활성화됩니다." : canSaveExpense ? "내역 반영 시 이 기기에 바로 저장됩니다." : missingRequiredFields.join(" · ")}</small></span>
+        <span><strong>{submitBusy ? "저장 중" : attachmentProcessingTarget ? "첨부 처리 중" : canSaveExpense ? "입력 완료" : `${missingRequiredFields.join(" · ")} 필요`}</strong></span>
       </div>
       <button className="button accent" onClick={() => void submitExpense()} disabled={!canSubmitExpense} aria-describedby="expense-save-requirements">{attachmentProcessingTarget || submitBusy ? <LoaderCircle className="spin" size={17} /> : <Check size={17} />} {submitBusy ? "저장 중" : attachmentProcessingTarget ? "첨부 처리 중" : "내역 반영"}</button>
     </div>
   </div></div></DialogSurface>
     {discardPrompt && <DialogSurface className="discard-backdrop" label="변경 사항 확인" onClose={() => setDiscardPrompt(false)}>
       <section className="discard-card"><h2>입력 중인 지출을 닫을까요?</h2>
-        <p>닫으면 아직 반영하지 않은 지출 변경 사항이 사라집니다.</p>
+        <p>반영하지 않은 변경 사항은 사라집니다.</p>
         <div><button className="button primary" onClick={() => setDiscardPrompt(false)}>계속 작성</button>
           <button className="button ghost" onClick={onClose}>저장하지 않고 닫기</button></div>
       </section>
@@ -1657,11 +1772,11 @@ function ExpenseEditor({ project, expense, updateProject, onToast, onClose, onSa
 }
 
 function ExpenseEvidencePane({ project, expense, attachment, clipboardPasteArmed, attachmentBusy, onSelectAttachment, onExpandAttachment, onAttach, onArmClipboardPaste }: { project: ProjectData; expense: Expense; attachment?: Attachment; clipboardPasteArmed: boolean; attachmentBusy: boolean; onSelectAttachment: (id: string) => void; onExpandAttachment: (attachment: Attachment) => void; onAttach: () => void; onArmClipboardPaste: () => void }) {
-  return <aside className={`expense-evidence-pane online ${clipboardPasteArmed ? "paste-waiting" : ""} ${attachmentBusy ? "processing" : ""}`} aria-busy={attachmentBusy}><div className="expense-evidence-heading"><span>{attachmentBusy ? <LoaderCircle className="spin" size={20} /> : <FileImage size={20} />}</span><div><strong>{attachmentBusy ? "영수증 이미지를 준비하고 있습니다" : "영수증을 보며 입력하세요"}</strong><small>{attachmentBusy ? "HEIF·PDF 변환이 끝나면 아래에 바로 표시됩니다." : "날짜와 금액을 이미지에서 확인하세요."}</small></div><em className={attachmentBusy ? "processing" : ""}>{attachmentBusy ? <><LoaderCircle className="spin" size={11} /> 변환 중</> : `${expense.attachments.length}개`}</em></div><div className="inline-evidence-stage">{attachmentBusy
-    ? <div className="inline-evidence-processing" role="status" aria-live="polite"><LoaderCircle className="spin" size={42} /><strong>이미지로 변환하고 있습니다</strong><span>파일 크기에 따라 잠시 시간이 걸릴 수 있습니다.<br />완료되면 미리보기가 자동으로 나타납니다.</span></div>
+  return <aside className={`expense-evidence-pane online ${clipboardPasteArmed ? "paste-waiting" : ""} ${attachmentBusy ? "processing" : ""}`} aria-busy={attachmentBusy}><div className="expense-evidence-heading"><span>{attachmentBusy ? <LoaderCircle className="spin" size={20} /> : <FileImage size={20} />}</span><div><strong>{attachmentBusy ? "이미지 변환 중" : "영수증"}</strong></div><em className={attachmentBusy ? "processing" : ""}>{attachmentBusy ? <><LoaderCircle className="spin" size={11} /> 변환 중</> : `${expense.attachments.length}개`}</em></div><div className="inline-evidence-stage">{attachmentBusy
+    ? <div className="inline-evidence-processing" role="status" aria-live="polite"><LoaderCircle className="spin" size={42} /><strong>이미지로 변환하고 있습니다</strong></div>
     : attachment
       ? <InlineExpenseAttachmentPreview project={project} attachment={attachment} onExpand={() => onExpandAttachment(attachment)} />
-      : <div className="inline-evidence-empty"><ScanLine size={42} /><strong>첨부된 온라인 영수증이 없습니다</strong><span>파일을 선택하거나 붙여넣기 버튼을 누른 뒤 클립보드 이미지를 넣으세요.</span><div className="inline-evidence-actions"><button className="button secondary" onClick={onAttach} disabled={!project.projectDirectory}><Plus size={16} /> 파일 선택</button><button className={`button secondary clipboard-arm-button ${clipboardPasteArmed ? "active" : ""}`} aria-pressed={clipboardPasteArmed} onClick={onArmClipboardPaste} disabled={!project.projectDirectory}><ClipboardPaste size={16} /> {clipboardPasteArmed ? "이제 ⌘V / Ctrl+V" : "클립보드 붙여넣기"}</button></div></div>}</div>{expense.attachments.length > 0 && <div className="inline-evidence-tabs">{expense.attachments.map((item, index) => <button type="button" className={item.id === attachment?.id ? "active" : ""} onClick={() => onSelectAttachment(item.id)} key={item.id}><span>{index + 1}</span><strong>{item.originalName}</strong></button>)}</div>}</aside>;
+      : <div className="inline-evidence-empty"><ScanLine size={42} /><strong>첨부된 영수증이 없습니다</strong><div className="inline-evidence-actions"><button className="button secondary" onClick={onAttach} disabled={!project.projectDirectory}><Plus size={16} /> 파일 선택</button><button className={`button secondary clipboard-arm-button ${clipboardPasteArmed ? "active" : ""}`} aria-pressed={clipboardPasteArmed} onClick={onArmClipboardPaste} disabled={!project.projectDirectory}><ClipboardPaste size={16} /> {clipboardPasteArmed ? "이제 ⌘V / Ctrl+V" : "클립보드 붙여넣기"}</button></div></div>}</div>{expense.attachments.length > 0 && <div className="inline-evidence-tabs">{expense.attachments.map((item, index) => <button type="button" className={item.id === attachment?.id ? "active" : ""} onClick={() => onSelectAttachment(item.id)} key={item.id}><span>{index + 1}</span><strong>{item.originalName}</strong></button>)}</div>}</aside>;
 }
 
 function InlineExpenseAttachmentPreview({ project, attachment, onExpand }: { project: ProjectData; attachment: Attachment; onExpand: () => void }) {
@@ -1676,30 +1791,23 @@ function AttachmentPreviewModal({ project, attachment, onClose }: { project: Pro
   const { source, failed } = useAttachmentPreviewSource(project, attachment, "render");
   return <DialogSurface className="attachment-preview-backdrop no-print" label={`${attachment.originalName} 미리보기`} onClose={onClose}>
     <div className="attachment-preview-modal">
-      <div className="attachment-preview-header"><div><FileImage size={19} /><span><strong>{attachment.originalName}</strong><small>첨부파일 확대 보기</small></span></div><button className="icon-button" aria-label="미리보기 닫기" onClick={onClose}><X size={19} /></button></div>
+      <div className="attachment-preview-header"><div><FileImage size={19} /><span><strong>{attachment.originalName}</strong></span></div><button className="icon-button" aria-label="미리보기 닫기" onClick={onClose}><X size={19} /></button></div>
       <div className="attachment-preview-body">{source ? attachmentNeedsImageNormalization(attachment) ? <div className="preview-conversion-needed"><FileImage size={36} /><strong>PDF·HEIF를 이미지로 변환하는 중이거나 변환에 실패했습니다.</strong><span>프로젝트를 다시 열면 자동 변환을 다시 시도합니다.</span></div> : <img src={source} alt={attachment.originalName} /> : <span>{failed ? "첨부 이미지를 읽지 못했습니다. 프로젝트 파일을 다시 열어 주세요." : "첨부 이미지를 불러오는 중입니다."}</span>}</div>
     </div>
   </DialogSurface>;
 }
 
-function PageHeading({ eyebrow, title, action }: { eyebrow: string; title: string; action?: React.ReactNode }) {
-  return <header className="page-heading">
-    <div><span className="eyebrow">{eyebrow}</span><h1>{title}</h1></div>
-    {action}
-  </header>;
-}
-
-function ReceiptExportControl({ format, onFormatChange, onExport, busy, disabled, compact = false }: { format: ReceiptExportFormat; onFormatChange: (format: ReceiptExportFormat) => void; onExport: () => void; busy: "excel" | ReceiptExportFormat | boolean | null; disabled: boolean; compact?: boolean }) {
+function ReceiptExportControl({ format, onFormatChange, onExport, busy, disabled }: { format: ReceiptExportFormat; onFormatChange: (format: ReceiptExportFormat) => void; onExport: () => void; busy: "excel" | ReceiptExportFormat | boolean | null; disabled: boolean }) {
   const isBusy = busy === "pdf" || busy === "docx" || busy === true;
   const formatName = format === "pdf" ? "PDF" : "Word";
-  return <div className={`receipt-export-control no-print ${compact ? "compact" : ""}`} role="group" aria-label="영수증철 저장">
+  return <div className="receipt-export-control no-print" role="group" aria-label="영수증철 저장">
     <span className="receipt-export-label"><ReceiptText size={15} /><strong>영수증철</strong></span>
     <span className="receipt-export-divider" aria-hidden="true" />
     <select aria-label="영수증철 저장 형식" value={format} onChange={(event) => onFormatChange(event.target.value as ReceiptExportFormat)} disabled={isBusy}>
       <option value="pdf">PDF</option>
       <option value="docx">Word</option>
     </select>
-    <button className={`button output-button ${format === "pdf" ? "pdf" : "word"}`} aria-label={`영수증철 ${formatName} 저장`} onClick={onExport} disabled={disabled}><Download size={15} /> {isBusy ? `${formatName} 생성 중` : "저장"}</button>
+    <button className="button" aria-label={`영수증철 ${formatName} 저장`} onClick={onExport} disabled={disabled}><Download size={15} /> {isBusy ? `${formatName} 생성 중` : "저장"}</button>
   </div>;
 }
 type MeasurementUnit = "cm" | "mm";
@@ -1760,16 +1868,15 @@ function MeasurementInput({ ariaLabel, valueMm, minMm, maxMm, unit, onUnitChange
 function Field({ label, value, onChange, type = "text", placeholder, helper }: { label: string; value: string; onChange: (value: string) => void; type?: string; placeholder?: string; helper?: string }) { return <label className="field"><span>{label}</span><input type={type} value={value} placeholder={placeholder} onChange={(event) => onChange(event.target.value)} />{helper && <small>{helper}</small>}</label>; }
 function MoneyField({ label, value, onChange, placeholder, helper, full = false }: { label: string; value: number; onChange: (value: number) => void; placeholder?: string; helper?: string; full?: boolean }) { return <label className={`field ${full ? "full" : ""}`}><span>{label}</span><MoneyInput value={value} placeholder={placeholder} onChange={onChange} />{helper && <small>{helper}</small>}</label>; }
 
-function ExpenseAmountField({ project, expense, onAmountChange, onCurrencyChange, full = false }: {
+function ExpenseAmountField({ project, expense, onAmountChange, onCurrencyChange }: {
   project: ProjectData;
   expense: Expense;
   onAmountChange: (value: number) => void;
   onCurrencyChange: (currency: CurrencyCode) => void;
-  full?: boolean;
 }) {
   const currency = expenseCurrency(expense);
   const canChooseCurrency = projectAccountingRegion(project) === "overseas" || currency !== "KRW";
-  return <label className={`field expense-amount-field ${full ? "full" : ""}`}>
+  return <label className={`field expense-amount-field${canChooseCurrency ? " full" : ""}`}>
     <span>결제 금액</span>
     <div className="expense-amount-control">
       {canChooseCurrency && <select aria-label="결제 통화" value={currency} onChange={(event) => onCurrencyChange(event.currentTarget.value as CurrencyCode)}>
@@ -1778,9 +1885,7 @@ function ExpenseAmountField({ project, expense, onAmountChange, onCurrencyChange
       <MoneyInput aria-label={`${currencyDefinition(currency).label} 금액`} value={expense.amount} placeholder="0" onChange={onAmountChange} />
       {!canChooseCurrency && <em>원</em>}
     </div>
-    <small>{isForeignExpense(expense)
-      ? `${currencyDefinition(currency).unitLabel} 금액을 소수점까지 입력하세요. 이 통화의 공통 환율은 저장 후 회계 입력·검토에서 한 번만 입력합니다.`
-      : "원화 금액도 필요한 경우 소수점까지 입력할 수 있습니다."}</small>
+    {isForeignExpense(expense) && <small>환율은 회계 입력·검토에서 통화별로 한 번만 입력합니다.</small>}
   </label>;
 }
 

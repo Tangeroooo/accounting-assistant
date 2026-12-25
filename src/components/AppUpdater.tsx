@@ -1,7 +1,7 @@
 import { getVersion } from "@tauri-apps/api/app";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { check, type Update } from "@tauri-apps/plugin-updater";
-import { AlertCircle, BadgeCheck, Download, LoaderCircle, RefreshCw, Rocket, X } from "lucide-react";
+import { AlertCircle, BadgeCheck, Download, LoaderCircle, RefreshCw, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import DialogSurface from "./DialogSurface";
@@ -134,7 +134,7 @@ export default function AppUpdater({ beforeInstall }: AppUpdaterProps) {
               {stage === "checking" || stage === "downloading" || stage === "restarting"
                 ? <LoaderCircle className="spin" size={30} />
                 : stage === "available"
-                  ? <Rocket size={30} />
+                  ? <Download size={30} />
                   : stage === "current"
                     ? <BadgeCheck size={30} />
                     : stage === "error"
@@ -142,7 +142,6 @@ export default function AppUpdater({ beforeInstall }: AppUpdaterProps) {
                       : <RefreshCw size={30} />}
             </div>
 
-            <span className="eyebrow">APP UPDATE</span>
             <h2 id="update-modal-title">
               {stage === "checking" && "새 버전을 확인하고 있어요"}
               {stage === "available" && `${availableUpdate?.version} 업데이트가 있습니다`}

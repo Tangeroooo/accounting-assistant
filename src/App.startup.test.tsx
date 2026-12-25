@@ -76,19 +76,18 @@ it("팀 이름과 지출이 없는 수입 전용 장부도 복구하고 새 장�
   }
 });
 
-it("다섯 화면 모두 영문 라벨과 한글 제목만 있는 공통 머리글을 표시한다", async () => {
+it("다섯 화면 모두 메뉴와 이어지는 한글 제목 하나만 있는 공통 머리글을 표시한다", async () => {
   render(<App />);
   const nav = within(await screen.findByRole("navigation"));
-  for (const [menu, label] of [
-    ["진행 현황", "ACCOUNTING WORKSPACE"], ["1. 회계 입력·검토", "ACCOUNTING & REVIEW"],
-    ["2. 영수증철 편집", "RECEIPT BOOK EDITOR"], ["3. 정산 확인", "INTERNAL SETTLEMENT"],
-    ["프로젝트 설정", "PROJECT SETTINGS"],
+  for (const [menu, title] of [
+    ["진행 현황", "진행 현황"], ["1. 회계 입력·검토", "회계 입력·검토"],
+    ["2. 영수증철 편집", "영수증철 편집"], ["3. 정산 확인", "정산 확인"],
+    ["프로젝트 설정", "프로젝트 설정"],
   ]) {
     fireEvent.click(nav.getByRole("button", { name: menu, exact: false }));
     const heading = screen.getByRole("heading", { level: 1 });
-    const header = heading.closest("header")!;
-    expect(within(header).getByText(label)).toBeTruthy();
-    expect(header.querySelector("p")).toBeNull();
+    expect(heading.textContent?.trim()).toBe(title);
+    expect(heading.closest("header")!.querySelector("p, .eyebrow")).toBeNull();
   }
 });
 
@@ -127,5 +126,16 @@ it("수입과 검토를 독립적으로 접어도 지출표와 공통 환율, �
   expect(rates.getAllByRole("textbox")).toHaveLength(1);
   fireEvent.change(input, { target: { value: "30" } });
   expect(ledger.getByText("= 300원")).toBeTruthy();
-  expect(screen.getByText("실시간 검산 차액").parentElement?.textContent).toContain("0원");
+  expect(screen.getByText("차액").parentElement?.textContent).toContain("0원");
+});
+
+it("테마 버튼으로 라이트와 다크를 바꾸고 다음 실행에도 유지한다", async () => {
+  localStorage.removeItem("accounting-assistant-theme");
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "다크 모드" }));
+  expect(document.documentElement.classList.contains("dark")).toBe(true);
+  expect(localStorage.getItem("accounting-assistant-theme")).toBe("dark");
+  fireEvent.click(screen.getByRole("button", { name: "라이트 모드" }));
+  expect(document.documentElement.classList.contains("dark")).toBe(false);
+  expect(localStorage.getItem("accounting-assistant-theme")).toBe("light");
 });
