@@ -4,13 +4,15 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="회계가 처음인 팀 회계를 위한 아웃리치 회계 사용 가이드. 출발 전 준비부터 수입·지출 입력, 영수증철, 정산, 제출까지 순서대로 안내합니다." />
-    <meta name="theme-color" content="#17243e" />
+    <meta name="theme-color" content="#ffffff" />
     <meta property="og:title" content="아웃리치 회계 처음 사용 가이드" />
     <meta property="og:description" content="출발 전 준비부터 최종 제출까지, 팀 회계 업무를 순서대로 따라 하세요." />
     <meta property="og:type" content="article" />
-    <meta property="og:image" content="https://tangeroooo.github.io/accounting-assistant/assets/app-accounting.png?v=20261225-1" />
+    <meta property="og:image" content="https://tangeroooo.github.io/accounting-assistant/assets/app-accounting.png?v=20261225-2" />
     <title>처음 사용 가이드 — 아웃리치 회계</title>
     <link rel="icon" href="./assets/app-icon.png" type="image/png" />
+    <script src="./theme.js"></script>
+    <link rel="stylesheet" href="./assets/pretendard/pretendardvariable-dynamic-subset.css" />
     <link rel="stylesheet" href="./styles.css" />
     <link rel="stylesheet" href="./guide.css" />
     <script src="./guide.js" defer></script>
@@ -18,14 +20,14 @@
   <body class="guide-body">
     <header class="site-header guide-header">
       <a class="brand" href="./index.html" aria-label="아웃리치 회계 홈페이지">
-        <span class="brand-mark guide-brand-mark" aria-hidden="true">✓</span>
-        <span><strong>아웃리치 회계</strong><small>보고서·영수증철 도우미</small></span>
+        <img class="brand-mark" src="./assets/app-icon.png" alt="" width="28" height="28" /><strong>아웃리치 회계</strong>
       </a>
       <nav aria-label="가이드 메뉴">
         <a href="#roadmap">전체 흐름</a>
         <a href="#evidence">증빙 기준</a>
         <a href="#final-check">제출 점검</a>
-        <a class="nav-download" href="./app/">시작하기</a>
+        <a class="button primary" href="./app/">시작하기</a>
+        <button class="theme-toggle" type="button" aria-label="다크 모드" title="다크 모드"><svg class="icon-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401" /></svg><svg class="icon-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2v2" /><path d="M12 20v2" /><path d="m4.93 4.93 1.41 1.41" /><path d="m17.66 17.66 1.41 1.41" /><path d="M2 12h2" /><path d="M20 12h2" /><path d="m6.34 17.66-1.41 1.41" /><path d="m19.07 4.93-1.41 1.41" /></svg></button>
       </nav>
     </header>
 
@@ -33,12 +35,11 @@
       <section class="guide-hero">
         <div class="section-shell guide-hero-layout">
           <div class="guide-hero-copy">
-            <span class="eyebrow"><i></i> FIRST-TIME ACCOUNTANT GUIDE</span>
-            <h1>처음 맡은 회계도,<br /><em>이 순서대로면 됩니다.</em></h1>
+            <h1>처음 맡은 회계도,<br />이 순서대로면 됩니다</h1>
             <p>교육자료의 핵심 원칙을 아웃리치 회계 화면 순서로 다시 정리했습니다. 출발 전 영수증 준비부터 Excel·영수증철 제출까지 하나씩 체크하세요.</p>
             <div class="hero-actions">
-              <a class="button primary" href="#start">첫 단계부터 시작</a>
-              <a class="button secondary" href="#quick-rules">핵심 원칙 먼저 보기</a>
+              <a class="button primary large" href="#start">첫 단계부터 시작</a>
+              <a class="button outline large" href="#quick-rules">핵심 원칙 먼저 보기</a>
             </div>
           </div>
           <aside class="guide-progress-card" aria-label="가이드 진행률">
@@ -46,7 +47,7 @@
             <strong><b data-progress-value>0</b>%</strong>
             <div class="guide-progress-track"><i data-progress-bar></i></div>
             <p><b data-progress-count>0</b> / <span data-progress-total>0</span>개 확인</p>
-            <button type="button" data-reset-checklist>체크 초기화</button>
+            <button class="button outline" type="button" data-reset-checklist>체크 초기화</button>
           </aside>
         </div>
       </section>
@@ -60,7 +61,6 @@
 
       <section class="guide-section section-shell" id="roadmap">
         <div class="guide-section-heading centered">
-          <span class="eyebrow">ONE CLEAR ROADMAP</span>
           <h2>전체 업무는 8단계입니다</h2>
           <p>앱 메뉴도 이 흐름을 따라갑니다. 막히면 현재 단계로 돌아오세요.</p>
         </div>
@@ -95,11 +95,11 @@
 
         <div class="guide-main">
           <section class="guide-step" id="start">
-            <header><span class="step-number">0</span><div><small>BEFORE DEPARTURE</small><h2>출발 전에 회계 환경부터 준비하세요</h2><p>영수증은 나중에 다시 만들기 어렵습니다. 현장에 가기 전에 팀 전체가 같은 규칙을 알아야 합니다.</p></div></header>
+            <header><span class="step-number">0</span><div><h2>출발 전에 회계 환경부터 준비하세요</h2><p>영수증은 나중에 다시 만들기 어렵습니다. 현장에 가기 전에 팀 전체가 같은 규칙을 알아야 합니다.</p></div></header>
             <div class="do-first-grid">
-              <article><span>01</span><h3>관리하기 쉬운 계좌</h3><p>명의보다 회계가 입출금을 빠짐없이 확인할 수 있는지가 중요합니다.</p></article>
-              <article><span>02</span><h3>카드는 일시불</h3><p>가능하면 카드로 항목별 분리 결제하고 영수증을 바로 받습니다.</p></article>
-              <article><span>03</span><h3>항목별 영수증 봉투</h3><p>교통비·식비처럼 항목별 지퍼백을 준비하면 분실과 분류 실수가 줄어듭니다.</p></article>
+              <article><h3>관리하기 쉬운 계좌</h3><p>명의보다 회계가 입출금을 빠짐없이 확인할 수 있는지가 중요합니다.</p></article>
+              <article><h3>카드는 일시불</h3><p>가능하면 카드로 항목별 분리 결제하고 영수증을 바로 받습니다.</p></article>
+              <article><h3>항목별 영수증 봉투</h3><p>교통비·식비처럼 항목별 지퍼백을 준비하면 분실과 분류 실수가 줄어듭니다.</p></article>
             </div>
             <div class="check-panel">
               <h3>출발 전 체크</h3>
@@ -112,9 +112,10 @@
           </section>
 
           <section class="guide-step" id="project">
-            <header><span class="step-number">1</span><div><small>CREATE A PROJECT</small><h2>장부를 열고 바로 입력하세요</h2><p>한 프로젝트가 회계 입력과 모든 영수증 이미지를 함께 보관합니다.</p></div></header>
+            <header><span class="step-number">1</span><div><h2>장부를 열고 바로 입력하세요</h2><p>한 프로젝트가 회계 입력과 모든 영수증 이미지를 함께 보관합니다.</p></div></header>
             <div class="screen-guide">
-              <img src="./assets/app-start.png?v=20261225-1" alt="처음 열린 빈 장부의 수입 관리와 지출 등록 버튼" />
+              <img class="shot-light" src="./assets/app-start.png?v=20261225-2" alt="처음 열린 빈 장부의 수입 관리와 지출 등록 버튼" width="1280" height="720" loading="lazy" />
+              <img class="shot-dark" src="./assets/app-start-dark.png?v=20261225-2" alt="처음 열린 빈 장부의 수입 관리와 지출 등록 버튼" width="1280" height="720" loading="lazy" />
               <div>
                 <ol class="numbered-actions">
                   <li><span>1</span><div><b>시작하기 → 지출 등록</b><p>회계 입력·검토 화면이 바로 열립니다. 팀 이름과 사역 기간은 프로젝트 설정에서, 인원과 회비는 수입 관리에서 나중에 입력해도 됩니다.</p></div></li>
@@ -131,9 +132,10 @@
           </section>
 
           <section class="guide-step" id="income">
-            <header><span class="step-number">2</span><div><small>ENTER INCOME</small><h2>회비와 지원금을 입력하세요</h2><p>회계 입력·검토 상단에서 수입 관리를 펼치고 회비, 인원, 지원금, 플로잉을 입력하세요. 접으면 총수입만 표시됩니다.</p></div></header>
+            <header><span class="step-number">2</span><div><h2>회비와 지원금을 입력하세요</h2><p>회계 입력·검토 상단에서 수입 관리를 펼치고 회비, 인원, 지원금, 플로잉을 입력하세요. 접으면 총수입만 표시됩니다.</p></div></header>
             <figure class="guide-shot guide-shot-wide">
-              <img src="./assets/app-accounting.png?v=20261225-1" alt="SNS CROSS 샘플 프로젝트에서 회비, 지원금, 플로잉과 차액을 보여주는 화면" />
+              <img class="shot-light" src="./assets/app-accounting.png?v=20261225-2" alt="SNS CROSS 샘플 프로젝트에서 회비, 지원금, 플로잉과 차액을 보여주는 화면" width="1280" height="720" loading="lazy" />
+              <img class="shot-dark" src="./assets/app-accounting-dark.png?v=20261225-2" alt="SNS CROSS 샘플 프로젝트에서 회비, 지원금, 플로잉과 차액을 보여주는 화면" width="1280" height="720" loading="lazy" />
               <figcaption><b>수입과 검산을 같은 화면에서</b><span>회비 150,000원 × 12명, 팀별사역지원금, 환입액과 0원 차액이 실시간으로 연결됩니다.</span></figcaption>
             </figure>
             <div class="formula-card">
@@ -157,9 +159,10 @@
           </section>
 
           <section class="guide-step" id="expense">
-            <header><span class="step-number">3</span><div><small>ONE RECEIPT AT A TIME</small><h2>영수증을 보면서 지출을 한 건씩 등록하세요</h2><p>금전출납부의 기본 원칙은 영수증 1개당 지출 1줄입니다.</p></div></header>
+            <header><span class="step-number">3</span><div><h2>영수증을 보면서 지출을 한 건씩 등록하세요</h2><p>금전출납부의 기본 원칙은 영수증 1개당 지출 1줄입니다.</p></div></header>
             <div class="screen-guide reverse">
-              <img src="./assets/app-expense-edit.png?v=20261225-1" alt="가상 온라인 영수증을 왼쪽에서 보며 날짜, 내용과 금액을 수정하고 템플릿 예시를 확인하는 화면" />
+              <img class="shot-light" src="./assets/app-expense-edit.png?v=20261225-2" alt="가상 온라인 영수증을 왼쪽에서 보며 날짜, 내용과 금액을 수정하고 템플릿 예시를 확인하는 화면" width="1280" height="720" loading="lazy" />
+              <img class="shot-dark" src="./assets/app-expense-edit-dark.png?v=20261225-2" alt="가상 온라인 영수증을 왼쪽에서 보며 날짜, 내용과 금액을 수정하고 템플릿 예시를 확인하는 화면" width="1280" height="720" loading="lazy" />
               <div>
                 <ol class="numbered-actions">
                   <li><span>1</span><div><b>표의 + 또는 지출 등록</b><p>이미 등록한 행을 누르면 같은 편집 화면이 열립니다.</p></div></li>
@@ -170,7 +173,8 @@
               </div>
             </div>
             <figure class="guide-shot guide-shot-wide">
-              <img src="./assets/app-expenses.png?v=20261225-1" alt="교통비부터 잡비까지 항목별 날짜순으로 정리된 샘플 지출 내역 화면" />
+              <img class="shot-light" src="./assets/app-expenses.png?v=20261225-2" alt="교통비부터 잡비까지 항목별 날짜순으로 정리된 샘플 지출 내역 화면" width="1280" height="720" loading="lazy" />
+              <img class="shot-dark" src="./assets/app-expenses-dark.png?v=20261225-2" alt="교통비부터 잡비까지 항목별 날짜순으로 정리된 샘플 지출 내역 화면" width="1280" height="720" loading="lazy" />
               <figcaption><b>저장하면 항목별·날짜순으로 자동 정리</b><span>영수증 번호, 실물·온라인 증빙, 앱 내부 정산 상태를 표에서 바로 확인하고 행을 눌러 수정합니다.</span></figcaption>
             </figure>
             <div class="field-explainer single">
@@ -186,7 +190,7 @@
           </section>
 
           <section class="guide-reference" id="categories">
-            <div class="guide-section-heading"><span class="eyebrow">CATEGORY QUICK FINDER</span><h2>어느 항목에 넣을까요?</h2><p>앱은 아래 8개 항목 순서로 묶고 같은 항목 안에서는 날짜순으로 정렬합니다.</p></div>
+            <div class="guide-section-heading"><h2>어느 항목에 넣을까요?</h2><p>앱은 아래 항목 순서로 묶고 같은 항목 안에서는 날짜순으로 정렬합니다. 크리스마스 블레싱에는 팀별사역비가 없어 헌금이 6번, 잡비가 7번입니다. 행사는 프로젝트 설정에서 고릅니다.</p></div>
             <div class="category-table-wrap">
               <table class="category-table">
                 <thead><tr><th>항목</th><th>포함되는 지출</th><th>특히 확인할 점</th></tr></thead>
@@ -205,30 +209,31 @@
           </section>
 
           <section class="guide-reference" id="evidence">
-            <div class="guide-section-heading"><span class="eyebrow">EVIDENCE GUIDE</span><h2>결제 방식에 맞는 증빙을 준비하세요</h2><p>카드매출전표 하나만으로 품목이 보이지 않으면 상세 거래자료가 더 필요합니다.</p></div>
+            <div class="guide-section-heading"><h2>결제 방식에 맞는 증빙을 준비하세요</h2><p>카드매출전표 하나만으로 품목이 보이지 않으면 상세 거래자료가 더 필요합니다.</p></div>
             <div class="evidence-grid">
-              <article><span class="evidence-type offline">실물</span><h3>오프라인 카드·현금 구매</h3><p>실물 카드영수증 또는 현금영수증 원본을 보관합니다. 앱에서는 ‘오프라인 실물’을 선택하고 필요한 부착칸 수를 만듭니다.</p><b>최종 출력 후 원본을 부착</b></article>
-              <article><span class="evidence-type online">온라인</span><h3>온라인·쿠팡·네이버</h3><p>카드사 매출전표와 거래명세서 또는 주문상세정보를 함께 첨부합니다. 파일 선택이나 ‘클립보드’ 버튼 후 ⌘V/Ctrl+V로 넣고, 여러 장은 위·아래 버튼으로 출력 순서를 맞출 수 있습니다. PDF는 페이지별 이미지로 바꾸며, 아이폰 HEIC·HEIF 사진은 원본을 보존하고 화면에서는 빠른 미리보기를 사용합니다.</p><b>날짜·상호·품목·총금액 확인</b></article>
-              <article><span class="evidence-type fuel">주유</span><h3>자차 주유비</h3><p>네이버 지도 등 거리·유류비 산정 화면과 실물 주유 영수증이 모두 필요합니다. 공통 산정 증빙은 지출마다 붙이지 않고 여러 장을 한 번 등록합니다.</p><b>첫 주유비 지출 바로 앞에 배치</b></article>
-              <article><span class="evidence-type insurance">보험</span><h3>여행자보험</h3><p>카드매출전표 또는 계좌이체증과 보험가입증명서(보험증권)를 함께 준비했는지 확인합니다. 증명서가 등록되지 않아도 저장을 막지 않고 자동 검토에서 ‘주의’로 안내합니다.</p><b>결제 증빙 + 가입증명서 준비 확인</b></article>
-              <article><span class="evidence-type cash">현금 양식</span><h3>헌금·일부 숙박비</h3><p>일반 영수증을 받기 어렵다면 제공된 현금 영수증 양식에 영수내용, 주소, 연락처, 성명과 서명을 자세히 적습니다.</p><b>출발 전에 양식을 출력</b></article>
-              <article><span class="evidence-type tax">기타</span><h3>버스·대중교통·세금계산서</h3><p>세금계산서, 티켓과 카드전표, 카드매출전표와 견적서처럼 거래 내용을 확인할 수 있는 조합을 준비합니다.</p><b>영수증이 어려운 업체는 피하기</b></article>
+              <article><span class="evidence-type">실물</span><h3>오프라인 카드·현금 구매</h3><p>실물 카드영수증 또는 현금영수증 원본을 보관합니다. 앱에서는 ‘오프라인 실물’을 선택하고 필요한 부착칸 수를 만듭니다.</p><b>최종 출력 후 원본을 부착</b></article>
+              <article><span class="evidence-type">온라인</span><h3>온라인·쿠팡·네이버</h3><p>카드사 매출전표와 거래명세서 또는 주문상세정보를 함께 첨부합니다. 파일 선택이나 ‘클립보드’ 버튼 후 ⌘V/Ctrl+V로 넣고, 여러 장은 위·아래 버튼으로 출력 순서를 맞출 수 있습니다. PDF는 페이지별 이미지로 바꾸며, 아이폰 HEIC·HEIF 사진은 원본을 보존하고 화면에서는 빠른 미리보기를 사용합니다.</p><b>날짜·상호·품목·총금액 확인</b></article>
+              <article><span class="evidence-type">주유</span><h3>자차 주유비</h3><p>네이버 지도 등 거리·유류비 산정 화면과 실물 주유 영수증이 모두 필요합니다. 공통 산정 증빙은 지출마다 붙이지 않고 여러 장을 한 번 등록합니다.</p><b>첫 주유비 지출 바로 앞에 배치</b></article>
+              <article><span class="evidence-type">보험</span><h3>여행자보험</h3><p>카드매출전표 또는 계좌이체증과 보험가입증명서(보험증권)를 함께 준비했는지 확인합니다. 증명서가 등록되지 않아도 저장을 막지 않고 자동 검토에서 ‘주의’로 안내합니다.</p><b>결제 증빙 + 가입증명서 준비 확인</b></article>
+              <article><span class="evidence-type">현금 양식</span><h3>헌금·일부 숙박비</h3><p>일반 영수증을 받기 어렵다면 제공된 현금 영수증 양식에 영수내용, 주소, 연락처, 성명과 서명을 자세히 적습니다.</p><b>출발 전에 양식을 출력</b></article>
+              <article><span class="evidence-type">기타</span><h3>버스·대중교통·세금계산서</h3><p>세금계산서, 티켓과 카드전표, 카드매출전표와 견적서처럼 거래 내용을 확인할 수 있는 조합을 준비합니다.</p><b>영수증이 어려운 업체는 피하기</b></article>
             </div>
             <div class="warning-box"><b>긴 실물 영수증</b><p>부착칸 왼쪽 위에는 가로·세로 cm가, 아래쪽에는 실제 영수증 크기에 맞추라는 안내가 표시됩니다. 영역을 실제 영수증 크기와 최대한 비슷하게 맞추세요. 영수증이 크면 접지 말고, 잘라 붙일 조각 수만큼 영수증 개수를 추가합니다. 같은 영수증의 각 조각은 1-1, 1-2, 1-3처럼 표시되므로 내용을 빠뜨리지 않게 이어 붙입니다.</p></div>
           </section>
 
           <section class="guide-step" id="review">
-            <header><span class="step-number">4</span><div><small>RECONCILE AS YOU GO</small><h2>지출을 입력하면서 차액을 바로 확인하세요</h2><p>차액은 지출표를 내려보는 동안에도 왼쪽 메뉴에 계속 보입니다. 좁은 화면에서는 맨 위에 있습니다. 자동 검토는 같은 종류의 누락을 모아 보여주며 필요할 때 접어 오류·주의 개수만 남길 수 있습니다.</p></div></header>
+            <header><span class="step-number">4</span><div><h2>지출을 입력하면서 차액을 바로 확인하세요</h2><p>차액은 지출표를 내려보는 동안에도 왼쪽 메뉴에 계속 보입니다. 좁은 화면에서는 맨 위에 있습니다. 자동 검토는 같은 종류의 누락을 모아 보여주며 필요할 때 접어 오류·주의 개수만 남길 수 있습니다.</p></div></header>
             <figure class="guide-shot guide-shot-wide">
-              <img src="./assets/app-review.png?v=20261225-1" alt="펼친 자동 검토와 항목별 날짜순 지출표가 함께 보이는 회계 입력 검토 화면" />
+              <img class="shot-light" src="./assets/app-review.png?v=20261225-2" alt="펼친 자동 검토와 항목별 날짜순 지출표가 함께 보이는 회계 입력 검토 화면" width="1280" height="720" loading="lazy" />
+              <img class="shot-dark" src="./assets/app-review-dark.png?v=20261225-2" alt="펼친 자동 검토와 항목별 날짜순 지출표가 함께 보이는 회계 입력 검토 화면" width="1280" height="720" loading="lazy" />
               <figcaption><b>같은 경고는 건별로 늘어놓지 않고 요약</b><span>확인할 대상 영수증 번호와 건수를 보고, 바로 아래 지출표에서 해당 행을 열 수 있습니다.</span></figcaption>
             </figure>
             <div class="reconcile-explanation">
-              <div><span>총수입</span><b>회비 + 지원금 + 플로잉</b></div><i>−</i><div><span>총지출</span><b>8개 항목 지출 합계</b></div><i>−</i><div><span>환입액</span><b>남은 지원금</b></div><i>＝</i><div class="balanced"><span>차액</span><b>0원</b></div>
+              <div><span>총수입</span><b>회비 + 지원금 + 플로잉</b></div><i>−</i><div><span>총지출</span><b>모든 항목 지출 합계</b></div><i>−</i><div><span>환입액</span><b>남은 지원금</b></div><i>＝</i><div class="balanced"><span>차액</span><b>0원</b></div>
             </div>
             <div class="two-column-notes">
-              <article><h3>팀별사역지원금이 남으면</h3><p><code>환입액 = 지원금 - 팀별사역비</code>이며 최소 0원입니다. 남은 지원금은 교회로 환입합니다.</p></article>
-              <article><h3>지원금보다 더 쓰면</h3><p>초과분은 자동으로 팀 회비 충당으로 계산됩니다. 팀별사역비 첫 행 비고의 자동 문구는 직접 수정할 수도 있습니다.</p></article>
+              <article><h3>팀별사역지원금이 남으면</h3><p>여름 아웃리치는 <code>환입액 = 지원금 - 팀별사역비</code>, 크리스마스 블레싱은 <code>환입액 = 지원금 - 사역비 - 선물구입비</code>이며 최소 0원입니다. 남은 지원금은 교회로 환입합니다.</p></article>
+              <article><h3>지원금보다 더 쓰면</h3><p>초과분은 자동으로 팀 회비 충당으로 계산됩니다. 팀별사역비(크리스마스 블레싱은 선물구입비) 첫 행 비고의 자동 문구는 직접 수정할 수도 있습니다.</p></article>
             </div>
             <div class="check-panel inline-checks">
               <label><input type="checkbox" data-guide-check="review-zero" /><span>차액이 0원이고 ‘일치’로 표시됩니다.</span></label>
@@ -237,9 +242,10 @@
           </section>
 
           <section class="guide-step" id="receipt-book">
-            <header><span class="step-number">5</span><div><small>EDIT THE RECEIPT BOOK</small><h2>영수증철을 실제 A4처럼 편집하세요</h2><p>항목이 바뀌면 새 페이지에서 시작하고, 각 페이지 안에서는 최종 크기를 기준으로 가운데에 흐름 배치됩니다.</p></div></header>
+            <header><span class="step-number">5</span><div><h2>영수증철을 실제 A4처럼 편집하세요</h2><p>항목이 바뀌면 새 페이지에서 시작하고, 각 페이지 안에서는 최종 크기를 기준으로 가운데에 흐름 배치됩니다.</p></div></header>
             <div class="screen-guide">
-              <img src="./assets/app-receipts.png?v=20261225-1" alt="영수증 이미지와 실물 부착칸이 배치되고 용지 확대·축소 도구가 보이는 영수증철 편집 화면" />
+              <img class="shot-light" src="./assets/app-receipts.png?v=20261225-2" alt="영수증 이미지와 실물 부착칸이 배치되고 용지 확대·축소 도구가 보이는 영수증철 편집 화면" width="1280" height="720" loading="lazy" />
+              <img class="shot-dark" src="./assets/app-receipts-dark.png?v=20261225-2" alt="영수증 이미지와 실물 부착칸이 배치되고 용지 확대·축소 도구가 보이는 영수증철 편집 화면" width="1280" height="720" loading="lazy" />
               <div>
                 <ol class="numbered-actions">
                   <li><span>1</span><div><b>용지 확대·축소</b><p>오른쪽 세로 도구에서 A4 편집 영역만 50~160%로 조절합니다. 주변 메뉴와 버튼 크기는 그대로 유지됩니다.</p></div></li>
@@ -251,15 +257,18 @@
             </div>
             <div class="guide-shot-grid">
               <figure class="guide-shot">
-                <img src="./assets/app-receipt-tools.png?v=20261225-1" alt="선택된 영수증과 크기 조절 핸들, 세로형 용지 확대·축소 도구를 보여주는 화면" />
+                <img class="shot-light" src="./assets/app-receipt-tools.png?v=20261225-2" alt="선택된 영수증과 크기 조절 핸들, 세로형 용지 확대·축소 도구를 보여주는 화면" width="1280" height="720" loading="lazy" />
+                <img class="shot-dark" src="./assets/app-receipt-tools-dark.png?v=20261225-2" alt="선택된 영수증과 크기 조절 핸들, 세로형 용지 확대·축소 도구를 보여주는 화면" width="1280" height="720" loading="lazy" />
                 <figcaption><b>선택·크기 조절</b><span>이미지를 선택하면 그림 도구가 가까이에 나타나고, 오른쪽 용지 도구로 선택을 유지한 채 배율을 바꿀 수 있습니다.</span></figcaption>
               </figure>
               <figure class="guide-shot">
-                <img src="./assets/app-receipt-crop.png?v=20261225-1" alt="검은 자르기 핸들로 영수증 이미지의 표시 영역을 조절하는 화면" />
+                <img class="shot-light" src="./assets/app-receipt-crop.png?v=20261225-2" alt="검은 자르기 핸들로 영수증 이미지의 표시 영역을 조절하는 화면" width="1280" height="720" loading="lazy" />
+                <img class="shot-dark" src="./assets/app-receipt-crop-dark.png?v=20261225-2" alt="검은 자르기 핸들로 영수증 이미지의 표시 영역을 조절하는 화면" width="1280" height="720" loading="lazy" />
                 <figcaption><b>워드식 자르기</b><span>프레임의 반대편은 움직이지 않고 선택한 변만 줄이며, 그림을 끌어 프레임 안 위치를 맞춥니다.</span></figcaption>
               </figure>
               <figure class="guide-shot guide-shot-wide-grid">
-                <img src="./assets/app-receipt-preview.png?v=20261225-1" alt="편집용 워터마크가 제외된 PDF 영수증철 미리보기 화면" />
+                <img class="shot-light" src="./assets/app-receipt-preview.png?v=20261225-2" alt="편집용 워터마크가 제외된 PDF 영수증철 미리보기 화면" width="1280" height="720" loading="lazy" />
+                <img class="shot-dark" src="./assets/app-receipt-preview-dark.png?v=20261225-2" alt="편집용 워터마크가 제외된 PDF 영수증철 미리보기 화면" width="1280" height="720" loading="lazy" />
                 <figcaption><b>내보내기 미리보기</b><span>편집용 라벨과 cm 표시는 빠지고, 온라인 증빙과 실물 영수증 부착 영역이 실제 저장될 형태로 보입니다.</span></figcaption>
               </figure>
             </div>
@@ -277,9 +286,10 @@
           </section>
 
           <section class="guide-step" id="settlement">
-            <header><span class="step-number">6</span><div><small>INTERNAL SETTLEMENT</small><h2>개인 선결제 금액을 사람별로 정산하세요</h2><p>누가 먼저 냈는지는 편의를 위한 내부 정보이며 공식 금전출납부와 영수증철에는 나타나지 않습니다.</p></div></header>
+            <header><span class="step-number">6</span><div><h2>개인 선결제 금액을 사람별로 정산하세요</h2><p>누가 먼저 냈는지는 편의를 위한 내부 정보이며 공식 금전출납부와 영수증철에는 나타나지 않습니다.</p></div></header>
             <figure class="guide-shot guide-shot-wide">
-              <img src="./assets/app-settlement.png?v=20261225-1" alt="세 사람의 선결제 합계, 부분 정산과 완료 상태를 보여주는 개인 정산 화면" />
+              <img class="shot-light" src="./assets/app-settlement.png?v=20261225-2" alt="세 사람의 선결제 합계, 부분 정산과 완료 상태를 보여주는 개인 정산 화면" width="1280" height="720" loading="lazy" />
+              <img class="shot-dark" src="./assets/app-settlement-dark.png?v=20261225-2" alt="세 사람의 선결제 합계, 부분 정산과 완료 상태를 보여주는 개인 정산 화면" width="1280" height="720" loading="lazy" />
               <figcaption><b>결제자를 따로 미리 만들 필요가 없습니다</b><span>지출에서 이름을 적으면 사람별 합계가 생기고, 미정산·부분 정산·완료 금액을 자동으로 대조합니다.</span></figcaption>
             </figure>
             <ol class="horizontal-flow">
@@ -295,7 +305,7 @@
           </section>
 
           <section class="guide-step final-step" id="final-check">
-            <header><span class="step-number">7</span><div><small>EXPORT &amp; SUBMIT</small><h2>산출물을 저장하고 최종 검수를 받으세요</h2><p>검토가 끝나기 전에도 Excel을 저장해 중간 상태를 확인할 수 있습니다. 출력·부착·형광펜·번호 쓰기는 최종 컨펌 후 진행하세요.</p></div></header>
+            <header><span class="step-number">7</span><div><h2>산출물을 저장하고 최종 검수를 받으세요</h2><p>검토가 끝나기 전에도 Excel을 저장해 중간 상태를 확인할 수 있습니다. 출력·부착·형광펜·번호 쓰기는 최종 컨펌 후 진행하세요.</p></div></header>
             <div class="output-cards">
               <article><span>XLSX</span><h3>회계보고서 Excel</h3><p>공식 템플릿 형식을 보존해 총괄표·회계보고서·금전출납부를 만듭니다.</p></article>
               <article><span>PDF</span><h3>영수증철 PDF</h3><p>편집한 페이지를 그대로 저장해 검수와 최종 출력에 사용합니다.</p></article>
@@ -312,34 +322,33 @@
               <label><input type="checkbox" data-guide-check="final-highlight" /><span><b>최종 작업</b> 컨펌 후 날짜·금액을 노란색으로 표시하고 금액 옆에 번호를 썼습니다.</span></label>
               <label><input type="checkbox" data-guide-check="final-sign" /><span><b>서명·원본 제출</b> 출력본에 회계·교역자 서명을 받고 영수증철 원본과 함께 제출합니다.</span></label>
             </div>
-            <button class="print-guide-button" type="button" onclick="window.print()">최종 체크리스트 인쇄하기</button>
+            <button class="button outline print-guide-button" type="button" onclick="window.print()">최종 체크리스트 인쇄하기</button>
           </section>
 
           <section class="guide-reference seven-rules" id="quick-rules">
-            <div class="guide-section-heading centered"><span class="eyebrow">THE SEVEN ESSENTIALS</span><h2>이 7가지만은 꼭 기억하세요</h2></div>
+            <div class="guide-section-heading centered"><h2>이 7가지만은 꼭 기억하세요</h2></div>
             <ol>
               <li><span>1</span><div><b>오프라인은 영수증 원본</b><p>사진은 검수용입니다. 실물 원본을 끝까지 보관하세요.</p></div></li>
               <li><span>2</span><div><b>총수입 = 총지출 + 환입액</b><p>자동 검산 차액을 반드시 0원으로 맞춥니다.</p></div></li>
               <li><span>3</span><div><b>번호는 항목별로 1번부터</b><p>교통비 1번, 식비 1번처럼 항목이 바뀌면 다시 시작합니다.</p></div></li>
               <li><span>4</span><div><b>날짜·금액은 노란색</b><p>최종 검수 후 출력물에서 직접 표시합니다.</p></div></li>
               <li><span>5</span><div><b>온라인 구매는 상세내역까지</b><p>카드매출전표와 거래명세서·주문상세정보를 함께 냅니다.</p></div></li>
-              <li><span>6</span><div><b>팀별사역지원금은 승인 목적에만</b><p>팀별사역비로 분류하고 목회자 가정 선물에는 쓰지 않습니다.</p></div></li>
+              <li><span>6</span><div><b>팀별사역지원금은 승인 목적에만</b><p>여름 아웃리치는 팀별사역비로 분류하고 목회자 가정 선물에는 쓰지 않습니다.</p></div></li>
               <li><span>7</span><div><b>사전 MT·뒤풀이는 자비</b><p>아웃리치 회비 사용 가능 범위를 지킵니다.</p></div></li>
             </ol>
           </section>
 
           <section class="guide-help">
-            <span class="eyebrow">READY TO BEGIN</span>
             <h2>첫 지출을 등록해 보세요</h2>
             <p>가이드는 언제든 다시 열 수 있고, 체크한 항목은 이 브라우저에만 저장됩니다.</p>
-            <div><a class="button light" href="./app/">시작하기</a><a class="button guide-outline" href="#top">맨 위로</a></div>
+            <div><a class="button primary large" href="./app/">시작하기</a><a class="button outline large" href="#top">맨 위로</a></div>
           </section>
         </div>
       </div>
     </main>
 
     <footer>
-      <div class="brand"><span class="brand-mark guide-brand-mark" aria-hidden="true">✓</span><span><strong>아웃리치 회계</strong><small>보고서·영수증철 도우미</small></span></div>
+      <div class="brand"><img class="brand-mark" src="./assets/app-icon.png" alt="" width="28" height="28" /><strong>아웃리치 회계</strong></div>
       <p>교육자료의 제출 원칙을 앱 사용 흐름에 맞춰 정리한 안내서</p>
       <a href="./index.html">아웃리치 회계 홈페이지</a>
       <a href="https://github.com/Tangeroooo/accounting-assistant" target="_blank" rel="noreferrer">GitHub 저장소 ↗</a>

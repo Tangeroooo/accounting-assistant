@@ -49,8 +49,10 @@ jobs:
         run: npm run build:web
       - name: Assemble Pages website
         run: |
-          mkdir -p pages-dist/app
+          mkdir -p pages-dist/app pages-dist/assets/pretendard
           cp -R website/. pages-dist/
+          cp node_modules/pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css pages-dist/assets/pretendard/
+          cp -R node_modules/pretendard/dist/web/variable/woff2-dynamic-subset pages-dist/assets/pretendard/
           cp -R web-dist/. pages-dist/app/
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5

@@ -51,7 +51,9 @@ const dialogImage = dialog?.querySelector("img");
 document.querySelectorAll(".screenshot-card").forEach((button) => {
   button.addEventListener("click", () => {
     if (!dialog || !dialogImage) return;
-    dialogImage.src = button.dataset.image || "";
+    const image = button.dataset.image || "";
+    const dark = document.documentElement.classList.contains("dark");
+    dialogImage.src = dark ? image.replace(".png", "-dark.png") : image;
     dialogImage.alt = button.dataset.alt || "앱 화면 크게 보기";
     dialog.showModal();
   });
