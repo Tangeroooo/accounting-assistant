@@ -15,6 +15,7 @@ export type ReceiptMode = "offline-original" | "online-printable";
 export type PaymentSource = "team" | "personal";
 export type SettlementStatus = "not-applicable" | "pending" | "partial" | "settled";
 export type AccountingRegion = "domestic" | "overseas";
+export type EventType = "summer-outreach-2026" | "christmas-blessing-2026";
 export type CurrencyCode = "KRW" | "INR" | "JPY";
 export type ForeignCurrencyCode = Exclude<CurrencyCode, "KRW">;
 export type ExchangeRatesToKrw = Partial<Record<ForeignCurrencyCode, number>>;
@@ -31,12 +32,16 @@ export const CURRENCY_DEFINITIONS: ReadonlyArray<{
 ];
 
 export interface ProjectMeta {
+  /** 공식 Excel 양식을 정하는 행사. 기존 프로젝트에는 값이 없어 활동 기간으로 판단합니다. */
+  eventType?: EventType;
   /** 기존 프로젝트에는 값이 없으므로 국내로 해석합니다. */
   accountingRegion?: AccountingRegion;
   community: string;
   groupName: string;
   teamName: string;
   destination: string;
+  /** 크리스마스 블레싱 회계보고서의 사역내용 칸에 들어갑니다. */
+  ministryContent?: string;
   startDate: string;
   endDate: string;
   headcount: number;
@@ -111,6 +116,8 @@ export interface Expense {
   id: string;
   createdOrder: number;
   category: CategoryId;
+  /** 이 행사에 없는 팀별사역비를 다른 항목으로 옮긴 표시. 여름 아웃리치로 바꾸면 되돌립니다. */
+  movedFromCategory?: "teamMinistry";
   date: string;
   content: string;
   /** 결제 당시 통화로 입력한 원 금액입니다. 기존 프로젝트는 KRW로 해석합니다. */
@@ -184,10 +191,11 @@ export interface SettlementSummary {
   outstandingAmount: number;
 }
 
-export const createEmptyProject = (): ProjectData => ({
+export const createEmptyProject = (eventType: EventType = "summer-outreach-2026"): ProjectData => ({
   schemaVersion: 1,
   id: crypto.randomUUID(),
   meta: {
+    eventType,
     accountingRegion: "domestic",
     community: "",
     groupName: "",

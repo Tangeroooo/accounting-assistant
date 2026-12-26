@@ -45,7 +45,8 @@
       "icons/icon.ico"
     ],
     "resources": [
-      "../resources/accounting-template.xlsx"
+      "../resources/accounting-template.xlsx",
+      "../resources/christmas-blessing-template.xlsx"
     ],
     "category": "Finance",
     "shortDescription": "회계보고서와 영수증철을 로컬에서 작성합니다.",

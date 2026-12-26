@@ -108,7 +108,7 @@ describe("교육자료 기반 검산", () => {
     ];
 
     expect(reconciliationSummary(project)).toMatchObject({
-      teamMinistryAmount: 60_000,
+      supportedAmount: 60_000,
       returnAmount: 40_000,
       difference: 0,
     });

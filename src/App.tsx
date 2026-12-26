@@ -35,13 +35,13 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { confirm as confirmDesktop } from "@tauri-apps/plugin-dialog";
 
 import {
-  CATEGORY_DEFINITIONS,
   CURRENCY_DEFINITIONS,
   createEmptyProject,
   getCategory,
   type Attachment,
   type CategoryId,
   type CurrencyCode,
+  type EventType,
   type Expense,
   type ForeignCurrencyCode,
   type IncomeType,
@@ -97,9 +97,10 @@ import {
   projectExchangeRates,
 } from "./lib/currency";
 import { attachmentPreviewAsset, attachmentRenderAsset } from "./lib/attachment-assets";
-import { buildReceiptBookItems, centeredColumnResizeOffset, cropPictureFrame, DEFAULT_IMAGE_LAYOUT, DEFAULT_RECEIPT_BOOK_SIDE_MARGIN_MM, layoutReceiptBookItems, MAX_RECEIPT_BOOK_SIDE_MARGIN_MM, MIN_RECEIPT_BOOK_SIDE_MARGIN_MM, normalizeReceiptBookSideMarginMm, OFFLINE_INSET_GUIDE_COLOR, offlineHolderDimensionsLabel, offlineHoldersForExpense, offlinePlaceholderLabel, pictureLayoutGeometry, receiptAmountLabel, receiptBookFlowWidthMm, receiptWatermarkDisplayLabel, resizePictureFrame, watermarkFontSizePx, type ReceiptFlowPlacement } from "./lib/receipt-book";
+import { buildReceiptBookItems, centeredColumnResizeOffset, cropPictureFrame, DEFAULT_IMAGE_LAYOUT, DEFAULT_RECEIPT_BOOK_SIDE_MARGIN_MM, layoutReceiptBookItems, MAX_RECEIPT_BOOK_SIDE_MARGIN_MM, MIN_RECEIPT_BOOK_SIDE_MARGIN_MM, normalizeReceiptBookSideMarginMm, OFFLINE_INSET_GUIDE_COLOR, offlineHolderDimensionsLabel, offlineHoldersForExpense, offlinePlaceholderLabel, pictureLayoutGeometry, receiptAmountLabel, receiptBookFlowWidthMm, receiptBookTitle, receiptWatermarkDisplayLabel, resizePictureFrame, watermarkFontSizePx, type ReceiptFlowPlacement } from "./lib/receipt-book";
 import { createReceiptBookDocx } from "./lib/receipt-docx";
 import { createReceiptBookPdf, renderReceiptBookPageCanvases } from "./lib/receipt-pdf";
+import { CURRENT_EVENT_TYPE, EVENT_DEFINITIONS, eventCategories, eventCategory, eventDefinition, projectEventType, supportedCategories, supportNoteCategory } from "./lib/event-type";
 import { attachmentNeedsImageNormalization, attachmentNeedsImagePreparation, normalizeAttachmentToImages, normalizeProjectAttachmentsToImages } from "./lib/pdf-to-images";
 import AppUpdater from "./components/AppUpdater";
 import ThemeToggle from "./components/ThemeToggle";
@@ -172,6 +173,38 @@ const EXPENSE_CONTENT_EXAMPLES: Record<CategoryId, string[]> = {
   ],
 };
 
+/** 26년도 크리스마스 블레싱 공식 양식의 작성 예시입니다. */
+const CHRISTMAS_CONTENT_EXAMPLES: Partial<Record<CategoryId, string[]>> = {
+  transport: [
+    "주유비 (서울 → 파주 → 서울) (네이버 기준 왕복 17,539원)",
+    "9인승 차량 렌트(1박 2일, 서울 ↔ 정읍)-차량대여료 315,500원, 반납일 시간연장 6,000원 포함",
+    "톨비1 (서울 → 정읍)",
+  ],
+  lodging: ["○○마을회관 숙박비", "○○교회 숙박비(전기세, 수도료)"],
+  meals: [
+    "아침식사_식재료 (대파 3,480원, 계란10입 3,400원, 소불고기 12,950원, 김가루 70g 3,200원, 고기손만두 11,100원 외 6건)",
+    "점심식사_황태국 (1인당 15,700원)*10명",
+    "팀전체 카페 음료(아이스 아메리카노 4,000원*3, 아이스라떼 4,500원*5)",
+  ],
+  ministry: [
+    "성탄공연 물품_의상 및 소품(망토_8,500원*1개/머리띠_6,000원*1개)",
+    "교회 데코 물품_교회장식(LED전구_7,000원*2개/트리세트_6,000원*2개/가랜드_7,000원*3개)",
+    "선물포장 물품_포장지, 테이프 등(포장지_1,000원*43개/테이프_1,000원*2개/리본_1,000원*4개)",
+  ],
+  gifts: [
+    "어른성도 선물_수면조끼(1개 11,000원)*30개/할인 10,000원",
+    "어린이 선물_비타민(1박스 3,000원)*10박스",
+    "마을전도용 선물_핸드워시 15개*2,580원",
+  ],
+  offering: ["○○교회 헌금"],
+  misc: [
+    "배송비_사역비 3번 귀마개",
+    "상비약_멀미약(2,000원*2개), 소화제(3,000원)",
+    "단체 보험료_24명",
+    "인쇄비_주보제작 100부",
+  ],
+};
+
 function clipboardImageFile(event: ClipboardEvent) {
   for (const item of Array.from(event.clipboardData?.items ?? [])) {
     if (item.kind !== "file") continue;
@@ -183,13 +216,13 @@ function clipboardImageFile(event: ClipboardEvent) {
 
 function App() {
   const [project, setProject] = useState<ProjectData>(() => {
-    if (!isTauri()) return { ...createEmptyProject(), projectDirectory: BROWSER_WORKSPACE };
+    if (!isTauri()) return { ...createEmptyProject(CURRENT_EVENT_TYPE), projectDirectory: BROWSER_WORKSPACE };
     const cached = localStorage.getItem("accounting-assistant-project");
-    if (!cached) return createEmptyProject();
+    if (!cached) return createEmptyProject(CURRENT_EVENT_TYPE);
     try {
       return applyDerivedState(JSON.parse(cached) as ProjectData);
     } catch {
-      return createEmptyProject();
+      return createEmptyProject(CURRENT_EVENT_TYPE);
     }
   });
   const projectRef = useRef(project);
@@ -363,9 +396,11 @@ function App() {
           result.convertedPdfCount > 0 ? `PDF ${result.convertedPdfCount}개` : "",
           result.convertedHeifCount > 0 ? `HEIF ${result.convertedHeifCount}개` : "",
         ].filter(Boolean).join("·");
-        setToast(`기존 ${convertedKinds}를 ${result.generatedImageCount}개 이미지로 바꾸고 프로젝트에 다시 저장했습니다.`);
+        const message = `기존 ${convertedKinds}를 ${result.generatedImageCount}개 이미지로 바꾸고 프로젝트에 다시 저장했습니다.`;
+        setToast((current) => current ? `${current} ${message}` : message);
       } else if (result.generatedPreviewCount > 0) {
-        setToast(`대용량 첨부 ${result.generatedPreviewCount}개의 빠른 미리보기를 준비했습니다. 원본은 그대로 보존됩니다.`);
+        // 파일을 연 직후의 행사 안내를 덮어쓰지 않는다.
+        setToast((current) => current ?? `대용량 첨부 ${result.generatedPreviewCount}개의 빠른 미리보기를 준비했습니다. 원본은 그대로 보존됩니다.`);
       }
     })();
   }, [attachmentMigrationSignature, browserReady, project.id, project.projectDirectory, projectFilePath]);
@@ -458,7 +493,9 @@ function App() {
       if (!isTauri()) await queueBrowserRecoverySave(next);
       setView("accounting");
       setSaveState("saved");
-      setToast(opened.sourceFormat === "barun" ? "이미지가 포함된 .barun 프로젝트를 열었습니다." : "기존 JSON 프로젝트를 열었습니다. 다음 저장 시 .barun으로 전환됩니다.");
+      // 행사 구분이 없던 기존 파일은 활동 기간으로 양식을 정했으므로 무엇으로 열었는지 알려 준다.
+      if (!opened.project.meta.eventType) setToast(`${eventDefinition(projectEventType(next)).label} 양식으로 열었습니다. 다르면 프로젝트 설정에서 바꿔 주세요.`);
+      else setToast(opened.sourceFormat === "barun" ? "이미지가 포함된 .barun 프로젝트를 열었습니다." : "기존 JSON 프로젝트를 열었습니다. 다음 저장 시 .barun으로 전환됩니다.");
     } catch (error) {
       setToast(error instanceof Error ? error.message : "프로젝트를 열지 못했습니다.");
     } finally {
@@ -477,7 +514,7 @@ function App() {
   const handleNew = async () => {
     const hasEntries = project.expenses.length || project.incomes.length || project.people.length ||
       project.categoryEvidence.length || project.duesPerPerson || Object.entries(project.meta).some(
-        ([key, value]) => key === "accountingRegion" ? value === "overseas" : Boolean(value),
+        ([key, value]) => key === "accountingRegion" ? value === "overseas" : key !== "eventType" && Boolean(value),
       );
     setProjectOpenBusy(true);
     try {
@@ -487,7 +524,7 @@ function App() {
         if (!confirmed) return;
       }
       await flushBeforeSwitch();
-      const next = createEmptyProject();
+      const next = createEmptyProject(CURRENT_EVENT_TYPE);
       if (!isTauri()) {
         await clearBrowserRecoveryProject();
         next.projectDirectory = BROWSER_WORKSPACE;
@@ -509,7 +546,9 @@ function App() {
     setOutputBusy("excel");
     try {
       const bytes = await createAccountingWorkbook(project);
-      const name = `26년 ${project.meta.community || "공동체"} ${accountingRegionLabel(project)} 회계보고서-${project.meta.teamName || "팀"}.xlsx`;
+      const name = projectEventType(project) === "christmas-blessing-2026"
+        ? `2026 크리스마스블레싱_회계보고서_${project.meta.teamName || "팀"}.xlsx`
+        : `26년 ${project.meta.community || "공동체"} ${accountingRegionLabel(project)} 회계보고서-${project.meta.teamName || "팀"}.xlsx`;
       const path = await saveBinaryWithDialog(bytes, name);
       if (path !== null) setToast("원본 템플릿을 보존한 Excel 파일을 만들었습니다.");
     } catch (error) {
@@ -545,7 +584,7 @@ function App() {
         </div>
         <div className="project-status">
           <button className="project-switcher" aria-label={`${project.meta.teamName || "새 회계 프로젝트"} 설정`} title="프로젝트 설정" onClick={() => setView("settings")}>
-            <span><strong>{project.meta.teamName || "새 회계 프로젝트"}</strong><small>{project.meta.community || "프로젝트 설정"}</small></span>
+            <span><strong>{project.meta.teamName || "새 회계 프로젝트"}</strong><small>{[eventDefinition(projectEventType(project)).shortLabel, project.meta.community].filter(Boolean).join(" · ")}</small></span>
             <ChevronRight size={16} />
           </button>
           <BalanceSummary project={project} />
@@ -646,7 +685,8 @@ function Overview({ project, totals, issues, setView, setEditingExpense }: {
   setEditingExpense: (expense: Expense) => void;
 }) {
   const { income, expense, returnAmount, difference } = reconciliationSummary(project);
-  const largestAmount = Math.max(0, ...CATEGORY_DEFINITIONS.map((category) => totals.byCategory[category.id]));
+  const categories = eventCategories(projectEventType(project));
+  const largestAmount = Math.max(0, ...categories.map((category) => totals.byCategory[category.id]));
   const reviewIssues = useMemo(() => errorsFirst(summarizeValidationIssues(project, issues)), [project, issues]);
   const incomeRows = [
     { label: "회비", amount: income.dues },
@@ -666,7 +706,7 @@ function Overview({ project, totals, issues, setView, setEditingExpense }: {
             <dl className="statement-total"><div><dt>총수입</dt><dd>{money(income.total)}</dd></div></dl>
           </div>
           <div className="statement-side"><h3>지출</h3>
-            <dl className="statement-rows">{CATEGORY_DEFINITIONS.map((category) => {
+            <dl className="statement-rows">{categories.map((category) => {
               const amount = totals.byCategory[category.id];
               return <div key={category.id} className={amount ? "" : "zero"}><dt><i>{category.number}.</i> {category.label}</dt><dd><span className="share" aria-hidden="true"><i style={{ width: `${largestAmount ? amount / largestAmount * 100 : 0}%` }} /></span>{money(amount)}</dd></div>;
             })}</dl>
@@ -741,8 +781,14 @@ function AccountingView({ project, incomes, totals, issues, updateProject, onAdd
   const warningGroupCount = reviewIssues.filter((item) => item.severity === "warning").length;
   const expenses = project.expenses.filter((expense) => filter === "all" || expense.category === filter);
   const reconciliation = reconciliationSummary(project);
-  const teamMinistryExcess = Math.max(
-    reconciliation.teamMinistryAmount - reconciliation.income.teamSupport,
+  const eventType = projectEventType(project);
+  const categories = eventCategories(eventType);
+  const supportedLabel = supportedCategories(eventType).map((id) => {
+    const category = eventCategory(eventType, id);
+    return `${category.number}. ${category.label}`;
+  }).join(" · ");
+  const supportExcess = Math.max(
+    reconciliation.supportedAmount - reconciliation.income.teamSupport,
     0,
   );
   const setIncomeAmount = (type: Exclude<IncomeType, "dues">, amount: number) => updateProject((current) => {
@@ -773,7 +819,7 @@ function AccountingView({ project, incomes, totals, issues, updateProject, onAdd
     },
   }));
   const showReview = project.expenses.length > 0 || project.incomes.length > 0 || incomes.total > 0;
-  const expenseGroups = CATEGORY_DEFINITIONS
+  const expenseGroups = categories
     .map((category) => ({ category, items: expenses.filter((expense) => expense.category === category.id) }))
     .filter((group) => group.items.length > 0);
   const issuesByExpense = useMemo(() => {
@@ -801,11 +847,11 @@ function AccountingView({ project, incomes, totals, issues, updateProject, onAdd
       <section id="income-management-content" aria-label="수입 관리" className="ledger-summary-body" hidden={!incomeExpanded}>
         <div className="income-inputs"><div className="dues-equation"><label><span>1인당 회비</span><div><MoneyInput value={project.duesPerPerson} onChange={(value) => updateProject((current) => ({ ...current, duesPerPerson: value }))} /><em>원</em></div></label><b>×</b><label><span>인원수</span><div><input type="number" min="0" value={project.meta.headcount || ""} onChange={(event) => updateProject((current) => ({ ...current, meta: { ...current.meta, headcount: Math.max(0, Number(event.target.value) || 0) } }))} /><em>명</em></div></label><b>=</b><div className="dues-result"><span>회비 합계</span><strong>{money(incomes.dues)}</strong></div></div>
         <div className="other-income-grid">{otherIncomes.map((source) => <label key={source.type}><span>{source.title}</span><div><MoneyInput value={source.amount} onChange={(value) => setIncomeAmount(source.type, value)} /><em>원</em></div></label>)}</div></div>
-        <div className={`support-return-card ${teamMinistryExcess > 0 ? "funded" : reconciliation.returnAmount > 0 ? "returning" : "used"}`}><h3>팀별사역지원금 사용 현황</h3><dl>
+        <div className={`support-return-card ${supportExcess > 0 ? "funded" : reconciliation.returnAmount > 0 ? "returning" : "used"}`}><h3>팀별사역지원금 사용 현황</h3><dl>
           <div><dt>팀별사역지원금</dt><dd>{money(reconciliation.income.teamSupport)}</dd></div>
-          <div><dt><i>−</i> 6. 팀별사역비</dt><dd>{money(reconciliation.teamMinistryAmount)}</dd></div>
+          <div><dt><i>−</i> {supportedLabel}</dt><dd>{money(reconciliation.supportedAmount)}</dd></div>
           <div className="support-return-result"><dt>환입액</dt><dd>{money(reconciliation.returnAmount)}</dd></div>
-          {teamMinistryExcess > 0 && <div><dt>팀회비 자동 충당</dt><dd>{money(teamMinistryExcess)}</dd></div>}
+          {supportExcess > 0 && <div><dt>팀회비 자동 충당</dt><dd>{money(supportExcess)}</dd></div>}
         </dl></div>
       </section>
       {showReview && <section id="automatic-review-content" aria-label="자동 검토" className="ledger-summary-body" hidden={!reviewExpanded}>
@@ -830,7 +876,7 @@ function AccountingView({ project, incomes, totals, issues, updateProject, onAdd
       <button className="button accent" onClick={onAdd}><Plus size={16} /> 지출 등록</button>
       {project.expenses.length > 0 && <div className="filter-strip no-print">
         <button className={filter === "all" ? "active" : ""} aria-pressed={filter === "all"} onClick={() => setFilter("all")}>전체 <b>{project.expenses.length}</b></button>
-        {CATEGORY_DEFINITIONS.map((category) => {
+        {categories.map((category) => {
           const count = project.expenses.filter((expense) => expense.category === category.id).length;
           return <button key={category.id} className={`${filter === category.id ? "active" : ""}${count ? "" : " zero"}`} aria-pressed={filter === category.id} onClick={() => setFilter(category.id)}>{category.label} <b>{count}</b></button>;
         })}
@@ -838,6 +884,7 @@ function AccountingView({ project, incomes, totals, issues, updateProject, onAdd
     </div>
     {project.expenses.length === 0 ? <div className="ledger-welcome">
       <strong>첫 지출을 등록하세요</strong>
+      <EventTypeField project={project} updateProject={updateProject} showLabel />
     </div> : <div className="table-panel"><table className={`ledger-table${krwOnly ? " krw-only" : ""}`}>
       <thead><tr>
         <th className="number">번호</th><th className="date">날짜{expenseYears.length === 1 && <small> {expenseYears[0]}</small>}</th><th className="content">내용</th><th className="review">검토</th><th className="evidence">증빙</th><th className="payer">내부 정산</th><th className="amount">결제 금액</th><th className="converted">원화 환산</th>
@@ -1258,7 +1305,7 @@ function ReceiptBookView({ project, updateProject, onEditExpense, exportFormat, 
 }
 
 function ReceiptHeader({ project }: { project: ProjectData }) {
-  return <div className="official-receipt-header"><h2>{project.meta.community || "○○○"} 공동체 - {accountingRegionLabel(project)} {project.meta.teamName || "○○○팀"} - 영수증철</h2></div>;
+  return <div className="official-receipt-header"><h2>{receiptBookTitle(project)}</h2></div>;
 }
 
 function ReceiptBookPreviewModal({ project, format, onClose }: { project: ProjectData; format: ReceiptExportFormat; onClose: () => void }) {
@@ -1292,7 +1339,7 @@ function ReceiptBookPreviewModal({ project, format, onClose }: { project: Projec
 function ReceiptTile({ project, placement, selected, cropMode, onSelectAttachment, onSelectOfflineHolder, onAspectRatio, onPointerDown, onPointerMove, onResizeStart, onResizeMove, onPointerUp }: { project: ProjectData; placement: ReceiptFlowPlacement; selected: boolean; cropMode: boolean; onSelectAttachment: (id: string) => void; onSelectOfflineHolder: (id: string) => void; onAspectRatio: (id: string, aspectRatio: number) => void; onPointerDown: (event: React.PointerEvent<HTMLDivElement>, id: string) => void; onPointerMove: (event: React.PointerEvent<HTMLDivElement>) => void; onResizeStart: (event: React.PointerEvent<HTMLButtonElement>, handle: string, placement: ReceiptFlowPlacement) => void; onResizeMove: (event: React.PointerEvent<HTMLButtonElement>) => void; onPointerUp: () => void }) {
   const { item } = placement;
   const { expense, attachment, offlineHolder, evidenceId, supporting } = item;
-  const category = getCategory(expense.category);
+  const category = eventCategory(projectEventType(project), expense.category);
   const receiptNumber = expense.receiptNumber ?? "?";
   const offlineHolders = evidenceId
     ? project.categoryEvidence.find((evidence) => evidence.id === evidenceId)?.offlineHolders ?? []
@@ -1427,10 +1474,21 @@ function SettlementView({ project, summaries, updateProject }: { project: Projec
   </section>;
 }
 
+/** 행사에 따라 Excel 양식, 지출 항목, 환입 계산이 바뀐다. */
+function EventTypeField({ project, updateProject, showLabel = false }: { project: ProjectData; showLabel?: boolean; updateProject: (updater: (project: ProjectData) => ProjectData) => void }) {
+  return <label className="field full event-type-field">{showLabel && <span>행사</span>}
+    <select aria-label="행사" value={projectEventType(project)} onChange={(event) => { const eventType = event.currentTarget.value as EventType; updateProject((current) => ({ ...current, meta: { ...current.meta, eventType } })); }}>
+      {EVENT_DEFINITIONS.map((definition) => <option key={definition.id} value={definition.id}>{definition.label}</option>)}
+    </select>
+    <small>회계보고서 양식과 지출 항목이 행사에 맞게 바뀝니다.</small>
+  </label>;
+}
+
 function SettingsView({ project, projectFilePath, updateProject }: { project: ProjectData; projectFilePath?: string; updateProject: (updater: (project: ProjectData) => ProjectData) => void }) {
   const meta = project.meta;
   const setMeta = (key: keyof ProjectData["meta"], value: string | number) => updateProject((current) => ({ ...current, meta: { ...current.meta, [key]: value } }));
   return <section className="page settings-page">
+    <section className="form-section"><h2>행사</h2><div className="field-grid"><EventTypeField project={project} updateProject={updateProject} /></div></section>
     <section className="form-section"><h2>회계 구분</h2><div className="field-grid">
       <label className="field full accounting-region-setting"><select aria-label="회계 구분" value={projectAccountingRegion(project)} onChange={(event) => setMeta("accountingRegion", event.currentTarget.value)}><option value="domestic">국내 회계</option><option value="overseas">해외 회계</option></select><small>해외 회계에서는 루피·엔 지출을 입력할 수 있습니다.</small></label>
     </div></section>
@@ -1439,6 +1497,7 @@ function SettingsView({ project, projectFilePath, updateProject }: { project: Pr
         <Field label="그룹" value={meta.groupName} onChange={(value) => setMeta("groupName", value)} />
         <Field label="팀 이름" value={meta.teamName} onChange={(value) => setMeta("teamName", value)} />
         <Field label="사역지" value={meta.destination} onChange={(value) => setMeta("destination", value)} />
+        {projectEventType(project) === "christmas-blessing-2026" && <Field label="사역 내용" value={meta.ministryContent ?? ""} placeholder="성탄예배, 새벽송, 공연" onChange={(value) => setMeta("ministryContent", value)} />}
     </div></section>
     <section className="form-section"><h2>일정과 인원</h2><div className="field-grid">
         <Field label="출발일" type="date" value={meta.startDate} onChange={(value) => setMeta("startDate", value)} />
@@ -1538,10 +1597,12 @@ function ExpenseEditor({ project, expense, updateProject, onToast, onClose, onSa
     : [...project.expenses, draft];
   const liveReconciliation = reconciliationSummary({ ...project, expenses: projectedExpenses });
   const commonExchangeRates = projectExchangeRates(project);
-  const firstTeamMinistryId = sortAndNumberExpenses(projectedExpenses).find((item) => item.category === "teamMinistry")?.id;
+  const eventType = projectEventType(project);
+  const noteCategory = supportNoteCategory(eventType);
+  const firstTeamMinistryId = sortAndNumberExpenses(projectedExpenses).find((item) => item.category === noteCategory)?.id;
   const automaticTeamMinistryNote = teamMinistryAutoNote({ ...project, expenses: projectedExpenses });
   useEffect(() => {
-    const isAutomaticTarget = draft.category === "teamMinistry" && draft.id === firstTeamMinistryId;
+    const isAutomaticTarget = Boolean(automaticTeamMinistryNote) && draft.category === noteCategory && draft.id === firstTeamMinistryId;
     if (!isAutomaticTarget && draft.noteMode === "auto" && isAutoTeamMinistryNote(draft.note)) {
       setDraft((current) => ({ ...current, note: "", noteMode: undefined }));
       return;
@@ -1551,7 +1612,7 @@ function ExpenseEditor({ project, expense, updateProject, onToast, onClose, onSa
       && (draft.noteMode === "auto" || !draft.note.trim() || isAutoTeamMinistryNote(draft.note));
     if (!shouldWrite || draft.note === automaticTeamMinistryNote) return;
     setDraft((current) => ({ ...current, note: automaticTeamMinistryNote, noteMode: "auto" }));
-  }, [automaticTeamMinistryNote, draft.category, draft.id, draft.note, draft.noteMode, firstTeamMinistryId]);
+  }, [automaticTeamMinistryNote, draft.category, draft.id, draft.note, draft.noteMode, firstTeamMinistryId, noteCategory]);
   const offlineHolders = offlineHoldersForExpense(draft);
   const addDraftOfflineHolder = () => {
     const previous = offlineHolders.at(-1);
@@ -1682,7 +1743,7 @@ function ExpenseEditor({ project, expense, updateProject, onToast, onClose, onSa
   const inlineAttachment = draft.receiptMode === "online-printable"
     ? draft.attachments.find((attachment) => attachment.id === inlineAttachmentId) ?? draft.attachments[0]
     : undefined;
-  const contentExamples = EXPENSE_CONTENT_EXAMPLES[draft.category];
+  const contentExamples = (eventType === "christmas-blessing-2026" ? CHRISTMAS_CONTENT_EXAMPLES[draft.category] : undefined) ?? EXPENSE_CONTENT_EXAMPLES[draft.category];
   const saveDraft = expenseForSaveFromEditor(expense, draft, contentEdited);
   const missingRequiredFields = [
     !draft.date ? "날짜" : "",
@@ -1731,8 +1792,8 @@ function ExpenseEditor({ project, expense, updateProject, onToast, onClose, onSa
           </div>
           <div className="drawer-body" key={editorSection}>
             {editorSection === "entry" && <>
-    <div className="field-grid editor-grid"><label className="field"><span>항목</span><select value={draft.category} onChange={(event) => update("category", event.target.value as CategoryId)}>{CATEGORY_DEFINITIONS.map((category) => <option key={category.id} value={category.id}>{category.number}. {category.label}</option>)}</select></label><Field label="날짜" type="date" value={draft.date} onChange={(value) => update("date", value)} /><ExpenseAmountField project={project} expense={draft} onAmountChange={(value) => update("amount", value)} onCurrencyChange={(currency) => setDraft((current) => ({ ...current, currency, exchangeRateToKrw: undefined, settlementTargetMode: "auto" }))} /><div className="field full expense-content-field"><label htmlFor="expense-content">내용</label><textarea id="expense-content" value={draft.content} onChange={(event) => { setContentEdited(true); update("content", event.target.value); }} placeholder="지출 목적, 품목·규격·수량, 대상" /><details className="expense-content-examples disclosure"><summary>작성 예시 · {contentExamples[0]}</summary><ol>{contentExamples.map((example, index) => <li key={example}><span>{index + 1}</span><code>{example}</code></li>)}</ol></details><small>항목명{draft.category === "meals" && "과 식사 인원"}은 Excel에 자동으로 붙습니다.</small></div>{draft.category === "meals" && <Field label="식사 인원" type="number" value={String(draft.mealHeadcount || "")} onChange={(value) => update("mealHeadcount", Number(value))} />}{draft.category === "transport" && <label className="check-field"><input type="checkbox" checked={draft.isFuel} onChange={(event) => update("isFuel", event.target.checked)} /><Fuel size={17} /><span><strong>주유비 지출</strong><small>산정 증빙 필요</small></span></label>}<label className="field full note-field"><span>비고</span><textarea value={draft.note} onChange={(event) => setDraft((current) => ({ ...current, note: event.target.value, noteMode: "manual" }))} placeholder="금전출납부 비고란에 표시됩니다" />{draft.category === "teamMinistry" && draft.id === firstTeamMinistryId && <button type="button" className="note-auto-button" onClick={() => setDraft((current) => ({ ...current, note: automaticTeamMinistryNote, noteMode: "auto" }))}><RotateCcw size={13} /> 지원금·회비 비고 자동 작성</button>}</label></div>
-    {draft.category === "teamMinistry" && <div className="support-allocation-field selected automatic"><span className="support-allocation-check"><Check size={14} /></span><span><strong>팀별사역지원금 사용액으로 자동 계산</strong><small>남으면 환입, 넘으면 팀회비로 충당합니다.</small></span></div>}
+    <div className="field-grid editor-grid"><label className="field"><span>항목</span><select value={draft.category} onChange={(event) => update("category", event.target.value as CategoryId)}>{eventCategories(eventType).map((category) => <option key={category.id} value={category.id}>{category.number}. {category.label}</option>)}</select></label><Field label="날짜" type="date" value={draft.date} onChange={(value) => update("date", value)} /><ExpenseAmountField project={project} expense={draft} onAmountChange={(value) => update("amount", value)} onCurrencyChange={(currency) => setDraft((current) => ({ ...current, currency, exchangeRateToKrw: undefined, settlementTargetMode: "auto" }))} /><div className="field full expense-content-field"><label htmlFor="expense-content">내용</label><textarea id="expense-content" value={draft.content} onChange={(event) => { setContentEdited(true); update("content", event.target.value); }} placeholder="지출 목적, 품목·규격·수량, 대상" /><details className="expense-content-examples disclosure"><summary>작성 예시 · {contentExamples[0]}</summary><ol>{contentExamples.map((example, index) => <li key={example}><span>{index + 1}</span><code>{example}</code></li>)}</ol></details><small>항목명{draft.category === "meals" && "과 식사 인원"}은 Excel에 자동으로 붙습니다.</small></div>{draft.category === "meals" && <Field label="식사 인원" type="number" value={String(draft.mealHeadcount || "")} onChange={(value) => update("mealHeadcount", Number(value))} />}{draft.category === "transport" && <label className="check-field"><input type="checkbox" checked={draft.isFuel} onChange={(event) => update("isFuel", event.target.checked)} /><Fuel size={17} /><span><strong>주유비 지출</strong><small>산정 증빙 필요</small></span></label>}<label className="field full note-field"><span>비고</span><textarea value={draft.note} onChange={(event) => setDraft((current) => ({ ...current, note: event.target.value, noteMode: "manual" }))} placeholder="금전출납부 비고란에 표시됩니다" />{automaticTeamMinistryNote && draft.category === noteCategory && draft.id === firstTeamMinistryId && <button type="button" className="note-auto-button" onClick={() => setDraft((current) => ({ ...current, note: automaticTeamMinistryNote, noteMode: "auto" }))}><RotateCcw size={13} /> 지원금·회비 비고 자동 작성</button>}</label></div>
+    {supportedCategories(eventType).includes(draft.category) && <div className="support-allocation-field selected automatic"><span className="support-allocation-check"><Check size={14} /></span><span><strong>팀별사역지원금 사용액으로 자동 계산</strong><small>남으면 환입, 넘으면 팀회비로 충당합니다.</small></span></div>}
     </>}
     {editorSection === "receipt" && <>
     {draft.category === "transport" && draft.isFuel && <div className={`fuel-evidence-panel ${clipboardTarget === "fuel" ? "paste-waiting" : ""} ${fuelAttachmentBusy ? "processing" : ""}`} aria-busy={fuelAttachmentBusy}>

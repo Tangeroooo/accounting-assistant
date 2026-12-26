@@ -450,6 +450,7 @@ select { appearance: none; background-image: var(--chevron) !important; backgrou
 
 .ledger-welcome { padding: 64px 24px; border: 1px solid var(--input); border-radius: var(--radius-md); text-align: center; }
 .ledger-welcome strong { font-size: 16px; }
+.ledger-welcome .event-type-field { max-width: 280px; margin: 20px auto 0; text-align: left; }
 
 /* ---------- 정산 확인 ---------- */
 
@@ -485,7 +486,7 @@ select { appearance: none; background-image: var(--chevron) !important; backgrou
 .form-section.disclosure { display: block; }
 .form-section.disclosure > summary { color: var(--foreground); font-size: 14px; font-weight: 600; line-height: 24px; }
 .form-section.disclosure > :not(summary) { margin: 16px 0 0 232px; }
-.accounting-region-setting select { max-width: 280px; }
+:is(.accounting-region-setting, .event-type-field) select { max-width: 280px; }
 .form-section p { color: var(--muted-foreground); line-height: 24px; }
 .people-panel p { font-size: 13px; line-height: 1.5; }
 .people-rows { display: grid; gap: 8px; margin-top: 16px; }
@@ -998,7 +999,7 @@ select { appearance: none; background-image: var(--chevron) !important; backgrou
   .deliverables > .button { grid-column: 1 / -1; }
   .deliverables .receipt-export-control select { margin-left: auto; }
 
-  .page { --page-gutter: 16px; --page-top: 12px; width: 100%; max-width: none; padding: var(--page-top) var(--page-gutter) 40px; }
+  .page { --page-gutter: 16px; --page-top: 12px; width: 100%; max-width: none; margin: 0; padding: var(--page-top) var(--page-gutter) 40px; }
 
   .page-overview { gap: 32px; }
   .statement-sides { grid-template-columns: minmax(0, 1fr); }

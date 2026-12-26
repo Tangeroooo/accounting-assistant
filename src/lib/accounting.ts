@@ -2,6 +2,7 @@ import {
   CATEGORY_DEFINITIONS,
   getCategory,
   type CategoryId,
+  type EventType,
   type Expense,
   type Person,
   type ProjectData,
@@ -17,6 +18,7 @@ import {
   projectExchangeRates,
   roundMoney,
 } from "./currency";
+import { eventCategory, projectEventType, supportedCategories, supportNoteCategory } from "./event-type";
 
 export function assignPayerFromExpense(people: Person[], expense: Expense, payerName?: string) {
   const normalizedName = payerName?.trim();
@@ -78,8 +80,9 @@ export function expenseForSaveFromEditor(
   contentEdited: boolean,
 ) {
   return contentEdited
-    ? { ...draft, content: draft.content.trim(), itemDetails: "" }
-    : { ...draft, content: original.content, itemDetails: original.itemDetails };
+    // 사용자가 지출을 열어 저장했으면 자동으로 옮긴 항목을 확인한 것으로 봅니다.
+    ? { ...draft, movedFromCategory: undefined, content: draft.content.trim(), itemDetails: "" }
+    : { ...draft, movedFromCategory: undefined, content: original.content, itemDetails: original.itemDetails };
 }
 
 export function expenseTotals(expenses: Expense[], exchangeRatesToKrw?: ProjectData["exchangeRatesToKrw"]) {
@@ -96,9 +99,11 @@ export function expenseTotals(expenses: Expense[], exchangeRatesToKrw?: ProjectD
   return { byCategory, total };
 }
 
-export function teamMinistryExpenseTotal(expenses: Expense[], exchangeRatesToKrw?: ProjectData["exchangeRatesToKrw"]) {
-  return expenses
-    .filter((expense) => expense.category === "teamMinistry")
+/** 팀별사역지원금으로 쓴 금액입니다. 여름은 팀별사역비, 크리스마스는 사역비와 선물구입비를 더합니다. */
+function supportedExpenseTotal(project: ProjectData, exchangeRatesToKrw?: ProjectData["exchangeRatesToKrw"]) {
+  const categories = supportedCategories(projectEventType(project));
+  return project.expenses
+    .filter((expense) => categories.includes(expense.category))
     .reduce((sum, expense) => roundMoney(sum + expenseAmountKrw(expense, exchangeRatesToKrw)), 0);
 }
 
@@ -122,24 +127,33 @@ export function reconciliationSummary(project: ProjectData) {
   const income = incomeTotals(project);
   const exchangeRatesToKrw = projectExchangeRates(project);
   const expense = expenseTotals(project.expenses, exchangeRatesToKrw);
-  const teamMinistryAmount = teamMinistryExpenseTotal(project.expenses, exchangeRatesToKrw);
-  const returnAmount = Math.max(income.teamSupport - teamMinistryAmount, 0);
+  const supportedAmount = supportedExpenseTotal(project, exchangeRatesToKrw);
+  const returnAmount = Math.max(income.teamSupport - supportedAmount, 0);
   const difference = roundMoney(income.total - expense.total - returnAmount);
-  return { income, expense, teamMinistryAmount, returnAmount, difference };
+  return { income, expense, supportedAmount, returnAmount, difference };
 }
 
 const AUTO_TEAM_MINISTRY_NOTE = /^팀별사역지원금 [\d.,]+원(?:\n팀회비\n[\d.,]+원 사용)?$/;
+const AUTO_CHRISTMAS_NOTE = /^팀별사역지원금\n[\d.,]+원(?:\n\+\n팀비\n[\d.,]+원)?$/;
 
 const formatTemplateAmount = (amount: number) =>
   formatDecimalAmount(Math.max(0, amount)).replaceAll(",", ".");
 
 export function isAutoTeamMinistryNote(note: string) {
-  return AUTO_TEAM_MINISTRY_NOTE.test(note.trim());
+  return AUTO_TEAM_MINISTRY_NOTE.test(note.trim()) || AUTO_CHRISTMAS_NOTE.test(note.trim());
 }
 
+/** 공식 양식의 예시대로 지원금과 회비 충당액을 적습니다. 적을 내용이 없으면 빈 문자열입니다. */
 export function teamMinistryAutoNote(project: ProjectData) {
-  const { income, teamMinistryAmount } = reconciliationSummary(project);
-  const duesUsed = Math.max(teamMinistryAmount - income.teamSupport, 0);
+  const { income, expense, supportedAmount } = reconciliationSummary(project);
+  if (projectEventType(project) === "christmas-blessing-2026") {
+    const gifts = expense.byCategory.gifts;
+    const support = Math.min(income.teamSupport, gifts);
+    if (support <= 0) return "";
+    const supportLines = `팀별사역지원금\n${formatDecimalAmount(support)}원`;
+    return gifts > support ? `${supportLines}\n+\n팀비\n${formatDecimalAmount(roundMoney(gifts - support))}원` : supportLines;
+  }
+  const duesUsed = Math.max(supportedAmount - income.teamSupport, 0);
   const supportLine = `팀별사역지원금 ${formatTemplateAmount(income.teamSupport)}원`;
   return duesUsed > 0
     ? `${supportLine}\n팀회비\n${formatTemplateAmount(duesUsed)}원 사용`
@@ -342,6 +356,16 @@ export function validateProject(project: ProjectData): ValidationIssue[] {
       });
     }
     const description = `${item.content} ${item.itemDetails}`;
+    if (item.movedFromCategory) {
+      issues.push({
+        id: `${prefix}-moved-category`,
+        severity: "warning",
+        scope: "expense",
+        expenseId: item.id,
+        title: "팀별사역비에서 옮긴 항목을 확인해 주세요",
+        detail: `크리스마스 블레싱 양식에는 팀별사역비가 없어 ${eventCategory(projectEventType(project), item.category).label}로 옮겼습니다. 지출을 열어 항목을 확인하고 저장하면 이 안내가 사라집니다.`,
+      });
+    }
     if (
       item.category === "teamMinistry" &&
       /(목사|목회자|교역자|선교사)/.test(description) &&
@@ -433,7 +457,24 @@ export function validateProject(project: ProjectData): ValidationIssue[] {
   return issues;
 }
 
+/**
+ * 크리스마스 블레싱 양식에는 팀별사역비가 없습니다. 선물은 선물구입비, 나머지는 사역비로 옮기고
+ * 표시를 남겨, 여름 아웃리치로 바꾸면 원래 항목으로 되돌립니다.
+ */
+function expenseForEvent(expense: Expense, eventType: EventType): Expense {
+  if (eventType === "christmas-blessing-2026" && expense.category === "teamMinistry") {
+    const gift = /선물/.test(`${expense.content} ${expense.itemDetails ?? ""}`);
+    return { ...expense, category: gift ? "gifts" : "ministry", movedFromCategory: "teamMinistry" };
+  }
+  if (eventType === "summer-outreach-2026" && expense.movedFromCategory) {
+    const { movedFromCategory, ...original } = expense;
+    return { ...original, category: movedFromCategory };
+  }
+  return expense;
+}
+
 export function applyDerivedState(project: ProjectData): ProjectData {
+  const eventType = projectEventType(project);
   const existingDues = project.incomes
     .filter((income) => income.type === "dues")
     .reduce((sum, income) => sum + income.amount, 0);
@@ -465,9 +506,9 @@ export function applyDerivedState(project: ProjectData): ProjectData {
       currency,
       exchangeRateToKrw,
     };
-    return teamSupportApplied === true
+    return expenseForEvent(teamSupportApplied === true
       ? { ...migrated, category: "teamMinistry" as const }
-      : migrated;
+      : migrated, eventType);
   });
   const exchangeRatesToKrw = projectExchangeRates({ ...project, expenses: migratedExpenses });
   const commonRateExpenses = migratedExpenses.map((expense) => {
@@ -507,9 +548,11 @@ export function applyDerivedState(project: ProjectData): ProjectData {
       settlementStatus: status,
     };
   });
-  const firstTeamMinistryId = expenses.find((expense) => expense.category === "teamMinistry")?.id;
-  if (firstTeamMinistryId) {
-    const automaticNote = teamMinistryAutoNote({ ...project, incomes, expenses });
+  const meta = { ...project.meta, eventType, accountingRegion: projectAccountingRegion(project) };
+  const noteCategory = supportNoteCategory(eventType);
+  const firstTeamMinistryId = expenses.find((expense) => expense.category === noteCategory)?.id;
+  const automaticNote = firstTeamMinistryId ? teamMinistryAutoNote({ ...project, meta, incomes, expenses }) : "";
+  if (automaticNote) {
     expenses = expenses.map((expense) => {
       if (expense.id !== firstTeamMinistryId) {
         return expense.noteMode === "auto" && isAutoTeamMinistryNote(expense.note)
@@ -527,10 +570,7 @@ export function applyDerivedState(project: ProjectData): ProjectData {
   }
   return {
     ...project,
-    meta: {
-      ...project.meta,
-      accountingRegion: projectAccountingRegion(project),
-    },
+    meta,
     duesPerPerson,
     incomes,
     expenses,

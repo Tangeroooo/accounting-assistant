@@ -139,3 +139,45 @@ it("테마 버튼으로 라이트와 다크를 바꾸고 다음 실행에도 유
   expect(document.documentElement.classList.contains("dark")).toBe(false);
   expect(localStorage.getItem("accounting-assistant-theme")).toBe("light");
 });
+
+it("행사 값이 없는 기존 크리스마스 파일을 열면 맞는 양식으로 열고 설정에서 여름으로 되돌릴 수 있다", async () => {
+  const { eventType: _eventType, ...meta } = createEmptyProject().meta;
+  const legacy = {
+    ...createEmptyProject(),
+    meta: { ...meta, teamName: "샘플팀", startDate: "2026-12-24", endDate: "2026-12-25" },
+    expenses: [{
+      id: "cake", category: "teamMinistry" as const, createdOrder: 1, date: "2026-12-16", content: "성도 선물_롤케익",
+      amount: 440_000, note: "", itemDetails: "", isFuel: false, receiptMode: "offline-original" as const, originalConfirmed: true,
+      attachments: [], paymentSource: "team" as const, settlementStatus: "not-applicable" as const, settlementTargetAmount: 0, settledAmount: 0,
+    }],
+  };
+  const choose = vi.spyOn(desktop, "chooseProjectFile").mockResolvedValue("sample.barun");
+  const open = vi.spyOn(desktop, "openProjectDocument").mockResolvedValue({ project: legacy, sourceFormat: "barun" });
+  try {
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: ".barun 열기" }));
+    await screen.findByText(/26년도 크리스마스 블레싱 양식으로 열었습니다/);
+    expect(within(screen.getByRole("table")).getByText("5. 선물구입비")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^팀별사역비/ })).toBeNull();
+    fireEvent.click(within(screen.getByRole("navigation")).getByRole("button", { name: "프로젝트 설정" }));
+    const event = screen.getByRole("combobox", { name: "행사" }) as HTMLSelectElement;
+    expect([...event.options].map((option) => option.text)).toEqual(["26년도 여름 아웃리치", "26년도 크리스마스 블레싱"]);
+    expect(event.value).toBe("christmas-blessing-2026");
+    expect(screen.getByLabelText("사역 내용")).toBeTruthy();
+    fireEvent.change(event, { target: { value: "summer-outreach-2026" } });
+    expect(screen.queryByLabelText("사역 내용")).toBeNull();
+    fireEvent.click(within(screen.getByRole("navigation")).getByRole("button", { name: /회계 입력/ }));
+    expect(within(screen.getByRole("table")).getByText("6. 팀별사역비")).toBeTruthy();
+  } finally {
+    choose.mockRestore();
+    open.mockRestore();
+  }
+});
+
+it("새 장부는 크리스마스 블레싱으로 시작하고 빈 장부에서 행사를 바꿀 수 있다", async () => {
+  render(<App />);
+  const event = await screen.findByRole("combobox", { name: "행사" }) as HTMLSelectElement;
+  expect(event.value).toBe("christmas-blessing-2026");
+  fireEvent.change(event, { target: { value: "summer-outreach-2026" } });
+  expect((screen.getByRole("combobox", { name: "행사" }) as HTMLSelectElement).value).toBe("summer-outreach-2026");
+});

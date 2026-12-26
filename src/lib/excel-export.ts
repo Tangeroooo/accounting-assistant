@@ -1,21 +1,113 @@
 import JSZip from "jszip";
-import templateUrl from "../../resources/accounting-template.xlsx?url";
-import { CATEGORY_DEFINITIONS, getCategory, type Expense, type ProjectData } from "../types";
-import { applyDerivedState, isAutoTeamMinistryNote, teamMinistryExpenseTotal } from "./accounting";
-import { accountingRegionLabel, projectExchangeRates, projectExpenseAmountKrw } from "./currency";
+import christmasTemplateUrl from "../../resources/christmas-blessing-template.xlsx?url";
+import summerTemplateUrl from "../../resources/accounting-template.xlsx?url";
+import { CATEGORY_DEFINITIONS, getCategory, type CategoryId, type EventType, type Expense, type ProjectData } from "../types";
+import { applyDerivedState, isAutoTeamMinistryNote, reconciliationSummary } from "./accounting";
+import { accountingRegionLabel, projectExpenseAmountKrw } from "./currency";
+import { eventCategories, projectEventType, supportNoteCategory } from "./event-type";
+import { receiptBookTitle } from "./receipt-book";
 
 const NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 
-const TEMPLATE_RANGES = [
-  { id: "transport", start: 5, total: 10 },
-  { id: "lodging", start: 11, total: 14 },
-  { id: "meals", start: 15, total: 23 },
-  { id: "ministry", start: 24, total: 28 },
-  { id: "gifts", start: 29, total: 33 },
-  { id: "teamMinistry", start: 34, total: 39 },
-  { id: "offering", start: 40, total: 41 },
-  { id: "misc", start: 42, total: 46 },
-] as const;
+interface LedgerLayout {
+  /** 제목·머리글 아래에서 거래가 시작되는 행 */
+  firstRow: number;
+  ranges: ReadonlyArray<{ id: CategoryId; start: number; total: number }>;
+  grandTotalRow: number;
+  /** 총지출액 아래 각주 행과 병합할 마지막 열 */
+  footers: ReadonlyArray<{ row: number; mergeTo: string }>;
+  /** 총지출액과 첫 각주 사이의 행 수 */
+  footerOffset: number;
+  grandTotalHeight: number;
+  /** 오른쪽 작성 예시까지 포함한 시트의 마지막 열 */
+  lastColumn: string;
+  /** 각주 행이 비어 있어 인쇄 영역에서 뺄지 여부 */
+  blankFooters: boolean;
+  /** 날짜를 Excel 날짜 값으로 적을 때 서식을 가져올 셀. 없으면 "7월 23일" 같은 글자로 적는다. */
+  dateStyle?: { row: number; column: string };
+  /** 지원금·회비 비고의 서식을 가져올 셀 */
+  autoNoteStyle: { row: number; column: string };
+}
+
+interface WorkbookLayout {
+  templateUrl: string;
+  ledger: LedgerLayout;
+  /** 원본 양식의 인쇄 영역이 잘리거나 빈 쪽을 만들 때 시트 순서대로 바꿀 범위 */
+  printAreas: Readonly<Record<number, string>>;
+  /** 총괄표·회계보고서·금전출납부 순서의 시트 이름 */
+  sheetNames: (project: ProjectData) => string[];
+  receiptSheet: number;
+  /** 영수증철 시트의 제목을 채울 때만 문자열을 돌려줍니다. */
+  receiptTitle: (project: ProjectData) => string | null;
+}
+
+/** Excel 시트 이름에 쓸 수 없는 문자를 빼고 31자 제한에 맞춥니다. */
+const teamSheetName = (prefix: string, project: ProjectData) => {
+  const team = project.meta.teamName.replace(/[\\/?*[\]:']/g, " ").trim() || "○○";
+  return `${prefix}_${team}`.slice(0, 31).trim();
+};
+
+const WORKBOOK_LAYOUTS: Record<EventType, WorkbookLayout> = {
+  "summer-outreach-2026": {
+    templateUrl: summerTemplateUrl,
+    ledger: {
+      firstRow: 5,
+      ranges: [
+        { id: "transport", start: 5, total: 10 },
+        { id: "lodging", start: 11, total: 14 },
+        { id: "meals", start: 15, total: 23 },
+        { id: "ministry", start: 24, total: 28 },
+        { id: "gifts", start: 29, total: 33 },
+        { id: "teamMinistry", start: 34, total: 39 },
+        { id: "offering", start: 40, total: 41 },
+        { id: "misc", start: 42, total: 46 },
+      ],
+      grandTotalRow: 47,
+      grandTotalHeight: 16.5,
+      footers: [{ row: 49, mergeTo: "C" }, { row: 50, mergeTo: "D" }],
+      footerOffset: 2,
+      blankFooters: false,
+      lastColumn: "N",
+      autoNoteStyle: { row: 34, column: "M" },
+    },
+    printAreas: {},
+    sheetNames: (project) => {
+      const regionLabel = accountingRegionLabel(project);
+      return [`총괄표-${regionLabel}`, `${regionLabel}-회계보고서 `, `${regionLabel}-금전출납부`];
+    },
+    receiptSheet: 6,
+    receiptTitle: (project) => accountingRegionLabel(project) === "해외" ? receiptBookTitle(project) : null,
+  },
+  "christmas-blessing-2026": {
+    templateUrl: christmasTemplateUrl,
+    ledger: {
+      firstRow: 4,
+      ranges: [
+        { id: "transport", start: 4, total: 11 },
+        { id: "lodging", start: 12, total: 14 },
+        { id: "meals", start: 15, total: 22 },
+        { id: "ministry", start: 23, total: 30 },
+        { id: "gifts", start: 31, total: 45 },
+        { id: "offering", start: 46, total: 47 },
+        { id: "misc", start: 48, total: 56 },
+      ],
+      grandTotalRow: 57,
+      grandTotalHeight: 28.5,
+      footers: [{ row: 59, mergeTo: "D" }],
+      footerOffset: 2,
+      blankFooters: true,
+      // 빈 양식의 "12월 24일" 서식은 날짜 칸보다 넓어 잘린다. 작성 예시의 "12/24" 서식을 쓴다.
+      dateStyle: { row: 4, column: "H" },
+      lastColumn: "L",
+      autoNoteStyle: { row: 31, column: "F" },
+    },
+    // 총괄표 원본은 G열까지만 인쇄되어 지출부가 빠지고, 회계보고서 원본은 37행까지라 빈 쪽이 하나 더 나온다.
+    printAreas: { 0: "$A$1:$P$30", 1: "$A$1:$E$23" },
+    sheetNames: (project) => ["표지_총괄표", teamSheetName("회계보고서", project), teamSheetName("금전출납부", project)],
+    receiptSheet: 4,
+    receiptTitle: receiptBookTitle,
+  },
+};
 
 type XmlDocument = Document;
 
@@ -144,6 +236,12 @@ const setFormula = (document: XmlDocument, cell: Element, formula: string, cache
   cell.append(formulaNode, valueNode);
 };
 
+/** Excel 날짜 값(1899-12-30부터 센 날수) */
+const excelDateSerial = (date: string) => {
+  const [year, month, day] = date.split("-").map(Number);
+  return Math.round((Date.UTC(year, month - 1, day) - Date.UTC(1899, 11, 30)) / 86_400_000);
+};
+
 const formatLedgerDate = (date: string) => {
   if (!date) return "";
   const [, month, day] = date.split("-");
@@ -197,9 +295,10 @@ const ledgerRowHeight = (
   expense: Expense,
   contentColumnWidth: number,
   noteColumnWidth: number,
+  note = expense.note,
 ) => {
   const contentLines = wrappedLineCount(expenseContent(expense), contentColumnWidth);
-  const noteLines = expense.note ? wrappedLineCount(expense.note, noteColumnWidth) : 1;
+  const noteLines = note ? wrappedLineCount(note, noteColumnWidth) : 1;
   const requiredLines = Math.max(1, contentLines, noteLines);
   return Math.min(409.5, requiredLines === 1 ? 16.5 : requiredLines * 16.5 + 2);
 };
@@ -208,6 +307,15 @@ const formatKoreanDate = (date: string) => {
   if (!date) return "";
   const [year, month, day] = date.split("-").map(Number);
   return `${year}년 ${month}월 ${day}일`;
+};
+
+/** 공식 예시의 "12월 24일~25일"처럼 반복되는 월을 줄입니다. */
+const formatEventPeriod = (startDate: string, endDate: string) => {
+  const [start, end] = [startDate, endDate].map((date) => date ? date.split("-").map(Number) : null);
+  const label = (date: number[]) => `${date[1]}월 ${date[2]}일`;
+  if (!start || !end) return start ? label(start) : end ? label(end) : "";
+  if (startDate === endDate) return label(start);
+  return start[1] === end[1] && start[0] === end[0] ? `${label(start)}~${end[2]}일` : `${label(start)}~${label(end)}`;
 };
 
 const updateTextCell = (document: XmlDocument, reference: string, value: string) => {
@@ -257,10 +365,7 @@ function updateAccountingReport(document: XmlDocument, project: ProjectData) {
   ) as Record<(typeof CATEGORY_DEFINITIONS)[number]["id"], number>;
   const totalIncome = income.dues + income.teamSupport + income.flowing;
   const totalExpense = Object.values(categoryTotals).reduce((sum, value) => sum + value, 0);
-  const returnAmount = Math.max(
-    income.teamSupport - teamMinistryExpenseTotal(project.expenses, projectExchangeRates(project)),
-    0,
-  );
+  const { returnAmount } = reconciliationSummary(project);
 
   updateTextCell(document, "A1", `2026년 여름 아웃리치 회계보고서 - ${regionLabel}`);
   updateTextCell(document, "D4", `이름 : ${project.meta.accountantName}`);
@@ -341,6 +446,62 @@ function updateCommunitySummary(document: XmlDocument, project: ProjectData) {
   updateFormulaCell(document, "P26", "SUM(P6:P25)", totalExpense);
 }
 
+const incomeByType = (project: ProjectData, type: ProjectData["incomes"][number]["type"]) =>
+  project.incomes.filter((item) => item.type === type).reduce((sum, item) => sum + item.amount, 0);
+
+const eventCategoryTotals = (project: ProjectData) =>
+  eventCategories(projectEventType(project)).map((definition) =>
+    project.expenses
+      .filter((expense) => expense.category === definition.id)
+      .reduce((sum, expense) => sum + projectExpenseAmountKrw(project, expense), 0),
+  );
+
+function updateChristmasReport(document: XmlDocument, project: ProjectData) {
+  const { meta } = project;
+  const group = meta.groupName && !meta.groupName.endsWith("그룹") ? `${meta.groupName} 그룹` : meta.groupName;
+  updateTextCell(document, "A1", `2026 (${meta.community || "        "}) 크리스마스블레싱 회계보고서`);
+  updateTextCell(document, "D3", meta.accountantName);
+  updateTextCell(document, "E3", meta.pastorName);
+  updateTextCell(document, "A5", `▶ 공동체/부서 : ${[meta.community, group].filter(Boolean).join(" / ")}`);
+  updateTextCell(document, "A6", `▶ 지역/교회명 : ${meta.destination}`);
+  updateTextCell(document, "A7", `▶ 기     간 : ${formatEventPeriod(meta.startDate, meta.endDate)}`);
+  updateTextCell(document, "A8", `▶ 사역내용 : ${meta.ministryContent ?? ""}`);
+  updateTextCell(document, "A9", `▶ 참여인원 :  ${meta.headcount}명`);
+  updateTextCell(document, "A10", `   - 팀  장 : ${meta.leaderName}`);
+  updateTextCell(document, "C10", meta.leaderPhone);
+  updateTextCell(document, "A11", `   - 회  계 : ${meta.accountantName}`);
+  updateTextCell(document, "C11", meta.accountantPhone);
+
+  const incomes = (["dues", "teamSupport", "flowing"] as const).map((type) => incomeByType(project, type));
+  const categoryTotals = eventCategoryTotals(project);
+  incomes.forEach((amount, index) => updateNumberCell(document, `B${15 + index}`, amount));
+  categoryTotals.forEach((amount, index) => updateNumberCell(document, `E${15 + index}`, amount));
+  updateFormulaCell(document, "B22", "B15+B16+B17", incomes.reduce((sum, amount) => sum + amount, 0));
+  updateFormulaCell(document, "E22", "SUM(E15:E21)", categoryTotals.reduce((sum, amount) => sum + amount, 0));
+  // 빈 양식의 수식은 선물구입비만 빼지만, 같은 시트의 안내와 예시(J64)는 사역비와 선물구입비를 함께 뺀다.
+  // 지원금을 넘겨 쓴 팀은 환입액이 음수가 되지 않도록 0원으로 둔다.
+  updateFormulaCell(document, "E23", "MAX(B16-E18-E19,0)", reconciliationSummary(project).returnAmount);
+}
+
+function updateChristmasSummary(document: XmlDocument, project: ProjectData) {
+  const { meta } = project;
+  const incomes = (["dues", "teamSupport", "flowing"] as const).map((type) => incomeByType(project, type));
+  const categoryTotals = eventCategoryTotals(project);
+  const totalIncome = incomes.reduce((sum, amount) => sum + amount, 0);
+  const totalExpense = categoryTotals.reduce((sum, amount) => sum + amount, 0);
+  updateTextCell(document, "A1", `[${meta.community || "       "}]공동체  2026 크리스마스 블레싱 회계보고`);
+  updateTextCell(document, "B5", meta.destination || meta.teamName);
+
+  const columns = ["C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P"];
+  const formulas: Record<string, string> = { G: "SUM(D5:F5)", O: "SUM(H5:N5)", P: "G5-O5" };
+  const values = [meta.headcount, ...incomes, totalIncome, ...categoryTotals, totalExpense, totalIncome - totalExpense];
+  columns.forEach((column, index) => {
+    if (formulas[column]) updateFormulaCell(document, `${column}5`, formulas[column], values[index]);
+    else updateNumberCell(document, `${column}5`, values[index]);
+    updateFormulaCell(document, `${column}30`, `SUM(${column}5:${column}29)`, values[index]);
+  });
+}
+
 const ensureRow = (document: XmlDocument, sheetData: Element, rowIndex: number) => {
   const existing = sheetData.querySelector(`row[r="${rowIndex}"]`) as Element | null;
   if (existing) return existing;
@@ -389,17 +550,24 @@ const worksheetColumnWidth = (document: XmlDocument, column: number, fallback: n
   return Number.isFinite(width) && width > 0 ? width : fallback;
 };
 
-function replaceLedger(document: XmlDocument, project: ProjectData) {
+function ledgerTitle(project: ProjectData) {
+  const { community, teamName } = project.meta;
+  return projectEventType(project) === "christmas-blessing-2026"
+    ? `▶ 금전출납부( ${community || "○○○"} 공동체 ${teamName || "○○○팀"})`
+    : `${community || "○○○"} 공동체 -${accountingRegionLabel(project)} ${teamName || "○○○팀"} - 금전출납부`;
+}
+
+function replaceLedger(document: XmlDocument, project: ProjectData, layout: LedgerLayout) {
+  const eventType = projectEventType(project);
+  const christmas = eventType === "christmas-blessing-2026";
+  const noteCategory = supportNoteCategory(eventType);
   const sheetData = document.querySelector("sheetData");
   const mergeCells = document.querySelector("mergeCells");
   if (!sheetData || !mergeCells) throw new Error("금전출납부 시트 구조가 예상과 다릅니다.");
-  updateTextCell(
-    document,
-    "A1",
-    `${project.meta.community || "○○○"} 공동체 -${accountingRegionLabel(project)} ${project.meta.teamName || "○○○팀"} - 금전출납부`,
-  );
+  updateTextCell(document, "A1", ledgerTitle(project));
 
-  const styleSources = TEMPLATE_RANGES.map((range) => ({
+  const dateStyle = layout.dateStyle ? cellAt(document, layout.dateStyle.row, layout.dateStyle.column) : null;
+  const styleSources = layout.ranges.map((range) => ({
     id: range.id,
     first: Object.fromEntries(
       ["A", "B", "C", "D", "E", "F"].map((column) => [
@@ -422,14 +590,14 @@ function replaceLedger(document: XmlDocument, project: ProjectData) {
   }));
   const standardSubtotalLabelSource = styleSources[0]?.total.B ?? null;
   const grandTotalSources = Object.fromEntries(
-    ["A", "B", "C", "D", "E", "F"].map((column) => [column, cellAt(document, 47, column)]),
+    ["A", "B", "C", "D", "E", "F"].map((column) => [column, cellAt(document, layout.grandTotalRow, column)]),
   );
-  const footerSources = [49, 50].map((row) =>
+  const footerSources = layout.footers.map(({ row }) =>
     Object.fromEntries(
       ["A", "B", "C", "D", "E", "F"].map((column) => [column, cellAt(document, row, column)]),
     ),
   );
-  const teamMinistryAutoNoteStyle = cellAt(document, 34, "M");
+  const teamMinistryAutoNoteStyle = cellAt(document, layout.autoNoteStyle.row, layout.autoNoteStyle.column);
   const dimension = document.querySelector("dimension");
   const templateMaxRow = rangeInfo(dimension?.getAttribute("ref") ?? "A1").endRow;
   const contentColumnWidth = worksheetColumnWidth(document, 3, 74);
@@ -438,13 +606,13 @@ function replaceLedger(document: XmlDocument, project: ProjectData) {
   for (const row of all<Element>(sheetData, ":scope > row")) {
     for (const cell of all<Element>(row, ":scope > c")) {
       const reference = cell.getAttribute("r") ?? "";
-      if (rowNumber(reference) >= 5 && columnNumber(reference) <= 6) cell.remove();
+      if (rowNumber(reference) >= layout.firstRow && columnNumber(reference) <= 6) cell.remove();
     }
   }
 
   for (const merge of all<Element>(mergeCells, ":scope > mergeCell")) {
     const info = rangeInfo(merge.getAttribute("ref") ?? "A1");
-    if (info.endColumn <= 6 && info.endRow >= 5) merge.remove();
+    if (info.endColumn <= 6 && info.endRow >= layout.firstRow) merge.remove();
   }
 
   const addMerge = (reference: string) => {
@@ -453,9 +621,9 @@ function replaceLedger(document: XmlDocument, project: ProjectData) {
     mergeCells.appendChild(merge);
   };
 
-  let cursor = 5;
+  let cursor = layout.firstRow;
   const totalRows: number[] = [];
-  for (const [index, definition] of CATEGORY_DEFINITIONS.entries()) {
+  for (const [index, definition] of layout.ranges.entries()) {
     const sources = styleSources[index];
     const expenses = project.expenses.filter((expense) => expense.category === definition.id);
     // 오른쪽 H:N의 샘플은 설명용일 뿐 제출용 A:F의 행 수를 결정하지 않는다.
@@ -466,6 +634,15 @@ function replaceLedger(document: XmlDocument, project: ProjectData) {
     const total = start + rowCount;
     totalRows.push(total);
 
+    // 자동 비고는 공식 예시처럼 세로로 병합한다. 여름은 세 행까지, 크리스마스는 항목의 모든 거래 행이다.
+    const hasAutoNote = definition.id === noteCategory
+      && expenses[0]?.noteMode === "auto"
+      && isAutoTeamMinistryNote(expenses[0].note);
+    const noteMergeEnd = christmas ? total - 1 : Math.min(start + 2, total - 1);
+    const mergeNote = hasAutoNote
+      && noteMergeEnd > start
+      && !expenses.slice(1, noteMergeEnd - start + 1).some((expense) => expense.note.trim());
+
     for (let offset = 0; offset < rowCount; offset += 1) {
       const rowIndex = start + offset;
       const row = ensureRow(document, sheetData, rowIndex);
@@ -473,7 +650,10 @@ function replaceLedger(document: XmlDocument, project: ProjectData) {
       const expense = expenses[offset];
       setRowHeight(
         row,
-        expense ? ledgerRowHeight(expense, contentColumnWidth, noteColumnWidth) : 16.5,
+        expense
+          // 크리스마스 양식은 비고 칸이 좁다. 여러 행에 병합한 비고의 높이는 아래에서 한 번에 확보한다.
+          ? ledgerRowHeight(expense, contentColumnWidth, noteColumnWidth, christmas && mergeNote ? "" : expense.note)
+          : 16.5,
       );
       for (const column of ["A", "B", "C", "D", "E", "F"]) {
         const useAutoNoteStyle = column === "F"
@@ -482,7 +662,7 @@ function replaceLedger(document: XmlDocument, project: ProjectData) {
           && isAutoTeamMinistryNote(expense.note);
         const cell = cloneCell(
           document,
-          useAutoNoteStyle ? teamMinistryAutoNoteStyle : style[column],
+          useAutoNoteStyle ? teamMinistryAutoNoteStyle : column === "B" && dateStyle ? dateStyle : style[column],
           column,
           rowIndex,
         );
@@ -492,7 +672,10 @@ function replaceLedger(document: XmlDocument, project: ProjectData) {
           copyRawCellContent(cell, sources.first.A);
         }
         if (expense) {
-          if (column === "B") setText(document, cell, formatLedgerDate(expense.date));
+          if (column === "B") {
+            if (dateStyle && expense.date) setNumber(document, cell, excelDateSerial(expense.date));
+            else setText(document, cell, formatLedgerDate(expense.date));
+          }
           if (column === "C") setText(document, cell, expenseContent(expense));
           if (column === "D") setNumber(document, cell, projectExpenseAmountKrw(project, expense));
           if (column === "E") setNumber(document, cell, expense.receiptNumber ?? offset + 1);
@@ -502,22 +685,21 @@ function replaceLedger(document: XmlDocument, project: ProjectData) {
       }
     }
 
-    if (
-      definition.id === "teamMinistry" &&
-      expenses[0]?.noteMode === "auto" &&
-      isAutoTeamMinistryNote(expenses[0].note)
-    ) {
-      const mergeEnd = Math.min(start + 2, total - 1);
-      const hasConflictingNote = expenses
-        .slice(1, mergeEnd - start + 1)
-        .some((expense) => expense.note.trim());
-      if (!hasConflictingNote && mergeEnd > start) addMerge(`F${start}:F${mergeEnd}`);
+    if (mergeNote) {
+      addMerge(`F${start}:F${noteMergeEnd}`);
+      if (christmas) {
+        const rows = Array.from({ length: noteMergeEnd - start + 1 }, (_, offset) => ensureRow(document, sheetData, start + offset));
+        const missing = wrappedLineCount(expenses[0].note, noteColumnWidth) * 16.5 + 2
+          - rows.reduce((sum, row) => sum + Number(row.getAttribute("ht")), 0);
+        if (missing > 0) for (const row of rows) setRowHeight(row, Number(row.getAttribute("ht")) + Math.ceil(missing / rows.length));
+      }
     }
 
     const totalRow = ensureRow(document, sheetData, total);
     setRowHeight(totalRow, 16.5);
     for (const column of ["A", "B", "C", "D", "E", "F"]) {
-      const source = sources.total[column];
+      // 크리스마스 양식은 사역비 소계만 굵지 않아 첫 소계의 숫자 서식으로 맞춘다.
+      const source = (christmas && columnNumber(column) >= 4 ? styleSources[0] : sources).total[column];
       const cell = cloneCell(document, source, column, total);
       // 각 항목의 셀 서식은 그대로 쓰고, 소계 문구만 첫 소계 셀의 표준 문구로 통일한다.
       if (column === "B" && standardSubtotalLabelSource) {
@@ -537,7 +719,7 @@ function replaceLedger(document: XmlDocument, project: ProjectData) {
   const grandTotalRow = cursor;
   const grandTotal = project.expenses.reduce((sum, expense) => sum + projectExpenseAmountKrw(project, expense), 0);
   const row = ensureRow(document, sheetData, grandTotalRow);
-  setRowHeight(row, 16.5);
+  setRowHeight(row, layout.grandTotalHeight);
   for (const column of ["A", "B", "C", "D", "E", "F"]) {
     const cell = cloneCell(document, grandTotalSources[column], column, grandTotalRow);
     // "총 지 출 액" 문구와 서식을 템플릿 그대로 보존한다.
@@ -557,7 +739,7 @@ function replaceLedger(document: XmlDocument, project: ProjectData) {
   addMerge(`A${grandTotalRow}:B${grandTotalRow}`);
   addMerge(`C${grandTotalRow}:D${grandTotalRow}`);
 
-  const footerStart = grandTotalRow + 2;
+  const footerStart = grandTotalRow + layout.footerOffset;
   footerSources.forEach((sources, index) => {
     const footerRowIndex = footerStart + index;
     const footerRow = ensureRow(document, sheetData, footerRowIndex);
@@ -568,14 +750,14 @@ function replaceLedger(document: XmlDocument, project: ProjectData) {
       appendCellOrdered(footerRow, cloneRawCell(source, column, footerRowIndex));
     }
   });
-  addMerge(`A${footerStart}:C${footerStart}`);
-  addMerge(`A${footerStart + 1}:D${footerStart + 1}`);
+  layout.footers.forEach(({ mergeTo }, index) => addMerge(`A${footerStart + index}:${mergeTo}${footerStart + index}`));
 
   mergeCells.setAttribute("count", String(mergeCells.querySelectorAll("mergeCell").length));
-  const printMaxRow = footerStart + 1;
+  const lastRow = footerStart + layout.footers.length - 1;
+  const printMaxRow = layout.blankFooters ? grandTotalRow : lastRow;
   // 오른쪽 샘플은 그대로 보존되므로 시트 dimension은 그 범위를 포함해야 한다.
   // 제출용 인쇄영역의 마지막 행은 별도로 printMaxRow를 사용한다.
-  dimension?.setAttribute("ref", `A1:N${Math.max(templateMaxRow, printMaxRow)}`);
+  dimension?.setAttribute("ref", `A1:${layout.lastColumn}${Math.max(templateMaxRow, lastRow)}`);
   return { grandTotalRow, printMaxRow };
 }
 
@@ -584,9 +766,14 @@ function replaceLedger(document: XmlDocument, project: ProjectData) {
  * 폭은 항상 한 페이지에 맞추고, 지출이 많아 길어지면 세로로만 페이지를 나눈다(fitToHeight=0).
  */
 function fitLedgerColumnsToOnePage(document: XmlDocument) {
-  const sheetProperties = document.querySelector("sheetPr");
   const pageSetup = document.querySelector("pageSetup");
-  if (!sheetProperties || !pageSetup) throw new Error("금전출납부 인쇄 설정이 예상과 다릅니다.");
+  if (!pageSetup) throw new Error("금전출납부 인쇄 설정이 예상과 다릅니다.");
+  let sheetProperties = document.querySelector("sheetPr");
+  if (!sheetProperties) {
+    // 크리스마스 양식에는 sheetPr이 없다. 스키마상 worksheet의 첫 자식이어야 한다.
+    sheetProperties = document.createElementNS(NS, "sheetPr");
+    document.documentElement.insertBefore(sheetProperties, document.documentElement.firstChild);
+  }
 
   let pageSetupProperties = sheetProperties.querySelector(":scope > pageSetUpPr");
   if (!pageSetupProperties) {
@@ -600,6 +787,16 @@ function fitLedgerColumnsToOnePage(document: XmlDocument) {
   pageSetup.setAttribute("fitToHeight", "0");
 }
 
+/** 예시의 "출력되지 않습니다" 말풍선이 G열 맨 왼쪽에 붙어 테두리가 F열과 함께 인쇄되므로 조금 띄운다. */
+function moveSampleCalloutOutOfPrint(document: XmlDocument) {
+  const gap = 90_000; // 2.5mm(EMU)
+  for (const from of [...document.getElementsByTagNameNS("*", "from")]) {
+    const column = from.getElementsByTagNameNS("*", "col")[0];
+    const offset = from.getElementsByTagNameNS("*", "colOff")[0];
+    if (column?.textContent === "6" && offset && Number(offset.textContent) < gap) offset.textContent = String(gap);
+  }
+}
+
 function updatePrintArea(document: XmlDocument, maxRow: number, ledgerSheetName: string) {
   const names = all<Element>(document, "definedName");
   const ledgerArea = names.find(
@@ -611,20 +808,14 @@ function updatePrintArea(document: XmlDocument, maxRow: number, ledgerSheetName:
   calculation?.setAttribute("forceFullCalc", "1");
 }
 
-function updateRegionalWorkbookNames(document: XmlDocument, project: ProjectData) {
-  const regionLabel = accountingRegionLabel(project);
-  const names = [
-    `총괄표-${regionLabel}`,
-    `${regionLabel}-회계보고서 `,
-    `${regionLabel}-금전출납부`,
-  ];
+function updateWorkbookNames(document: XmlDocument, names: string[], printAreas: WorkbookLayout["printAreas"]) {
   const sheets = all<Element>(document, "sheets sheet");
   names.forEach((name, index) => sheets[index]?.setAttribute("name", name));
 
   for (const definedName of all<Element>(document, "definedName")) {
     const localSheetId = Number(definedName.getAttribute("localSheetId"));
     if (localSheetId >= 0 && localSheetId <= 2 && names[localSheetId]) {
-      const range = definedName.textContent?.split("!").at(-1) ?? "";
+      const range = printAreas[localSheetId] ?? definedName.textContent?.split("!").at(-1) ?? "";
       definedName.textContent = `'${names[localSheetId]}'!${range}`;
     }
   }
@@ -681,7 +872,9 @@ function applyOptionalDecimalStyles(stylesDocument: XmlDocument, worksheets: Xml
 
 export async function createAccountingWorkbook(projectInput: ProjectData) {
   const project = applyDerivedState(projectInput);
-  const response = await fetch(templateUrl);
+  const layout = WORKBOOK_LAYOUTS[projectEventType(project)];
+  const christmas = projectEventType(project) === "christmas-blessing-2026";
+  const response = await fetch(layout.templateUrl);
   if (!response.ok) throw new Error("번들된 공식 회계 템플릿을 읽지 못했습니다.");
   const zip = await JSZip.loadAsync(await response.arrayBuffer());
   const sheetFile = zip.file("xl/worksheets/sheet3.xml");
@@ -693,30 +886,24 @@ export async function createAccountingWorkbook(projectInput: ProjectData) {
   }
 
   const ledgerDocument = parseXml(await sheetFile.async("string"));
-  const { printMaxRow } = replaceLedger(ledgerDocument, project);
+  const { printMaxRow } = replaceLedger(ledgerDocument, project, layout.ledger);
   fitLedgerColumnsToOnePage(ledgerDocument);
 
   const reportFile = zip.file("xl/worksheets/sheet2.xml");
   const summaryFile = zip.file("xl/worksheets/sheet1.xml");
   if (!reportFile || !summaryFile) throw new Error("공식 회계보고서 시트를 찾지 못했습니다.");
   const reportDocument = parseXml(await reportFile.async("string"));
-  updateAccountingReport(reportDocument, project);
+  (christmas ? updateChristmasReport : updateAccountingReport)(reportDocument, project);
   const summaryDocument = parseXml(await summaryFile.async("string"));
-  updateCommunitySummary(summaryDocument, project);
+  (christmas ? updateChristmasSummary : updateCommunitySummary)(summaryDocument, project);
 
-  const receiptTemplateFile = accountingRegionLabel(project) === "해외"
-    ? zip.file("xl/worksheets/sheet6.xml")
-    : null;
+  const receiptSheetPath = `xl/worksheets/sheet${layout.receiptSheet}.xml`;
+  const receiptTitle = layout.receiptTitle(project);
+  const receiptTemplateFile = receiptTitle ? zip.file(receiptSheetPath) : null;
   const receiptTemplateDocument = receiptTemplateFile
     ? parseXml(await receiptTemplateFile.async("string"))
     : null;
-  if (receiptTemplateDocument) {
-    updateTextCell(
-      receiptTemplateDocument,
-      "A1",
-      `${project.meta.community || "○○○"} 공동체 - 해외 ${project.meta.teamName || "○○○팀"} - 영수증철`,
-    );
-  }
+  if (receiptTemplateDocument && receiptTitle) updateTextCell(receiptTemplateDocument, "A1", receiptTitle);
 
   const sharedStringsDocument = parseXml(await sharedStringsFile.async("string"));
   const changedWorksheets = [
@@ -734,7 +921,8 @@ export async function createAccountingWorkbook(projectInput: ProjectData) {
     (sum, document) => sum + countSharedStringReferences(document),
     0,
   );
-  for (const sheetNumber of receiptTemplateDocument ? [4, 5] : [4, 5, 6]) {
+  for (const sheetNumber of [4, 5, 6]) {
+    if (receiptTemplateDocument && sheetNumber === layout.receiptSheet) continue;
     const unchangedSheet = zip.file(`xl/worksheets/sheet${sheetNumber}.xml`);
     if (!unchangedSheet) continue;
     sharedStringReferenceCount += countSharedStringReferences(
@@ -747,13 +935,19 @@ export async function createAccountingWorkbook(projectInput: ProjectData) {
   zip.file("xl/worksheets/sheet2.xml", serializeXml(reportDocument));
   zip.file("xl/worksheets/sheet3.xml", serializeXml(ledgerDocument));
   if (receiptTemplateDocument) {
-    zip.file("xl/worksheets/sheet6.xml", serializeXml(receiptTemplateDocument));
+    zip.file(receiptSheetPath, serializeXml(receiptTemplateDocument));
+  }
+  const ledgerDrawing = christmas ? zip.file("xl/drawings/drawing2.xml") : null;
+  if (ledgerDrawing) {
+    const drawing = parseXml(await ledgerDrawing.async("string"));
+    moveSampleCalloutOutOfPrint(drawing);
+    zip.file("xl/drawings/drawing2.xml", serializeXml(drawing));
   }
   zip.file("xl/sharedStrings.xml", serializeXml(sharedStringsDocument));
   if (stylesChanged) zip.file("xl/styles.xml", serializeXml(stylesDocument));
 
   const workbookDocument = parseXml(await workbookFile.async("string"));
-  const ledgerSheetName = updateRegionalWorkbookNames(workbookDocument, project);
+  const ledgerSheetName = updateWorkbookNames(workbookDocument, layout.sheetNames(project), layout.printAreas);
   updatePrintArea(workbookDocument, printMaxRow, ledgerSheetName);
   zip.file("xl/workbook.xml", serializeXml(workbookDocument));
 

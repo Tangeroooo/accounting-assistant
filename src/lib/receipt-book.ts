@@ -1,5 +1,6 @@
 import { getCategory, type Attachment, type Expense, type OfflineReceiptHolder, type ProjectData } from "../types";
-import { formatExpenseAmount } from "./currency";
+import { accountingRegionLabel, formatExpenseAmount } from "./currency";
+import { projectEventType } from "./event-type";
 
 export const RECEIPT_PAGE_WIDTH_MM = 210;
 export const DEFAULT_RECEIPT_BOOK_SIDE_MARGIN_MM = 10;
@@ -51,6 +52,15 @@ export function offlineHoldersForExpense(expense: Expense): OfflineReceiptHolder
   return expense.offlineHolders?.length
     ? expense.offlineHolders
     : [{ id: `${expense.id}-offline-1`, ...DEFAULT_OFFLINE_HOLDER }];
+}
+
+/** 영수증철 모든 장의 제목입니다. 행사별 공식 양식의 영수증철 시트 제목을 따릅니다. */
+export function receiptBookTitle(project: ProjectData) {
+  const community = project.meta.community || "○○○";
+  const teamName = project.meta.teamName || "○○○팀";
+  return projectEventType(project) === "christmas-blessing-2026"
+    ? `${community} 공동체 ${teamName} - 영수증 철`
+    : `${community} 공동체 - ${accountingRegionLabel(project)} ${teamName} - 영수증철`;
 }
 
 export function buildReceiptBookItems(project: ProjectData): ReceiptBookItem[] {
